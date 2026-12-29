@@ -1,0 +1,40 @@
+BLOBNET - test version, German below / deutsche Fassung unten
+
+Unpack the zip file first, then:
+
+Windows: start Blobnet.exe.
+  If Windows shows a warning, click "More info", then "Run anyway".
+
+Mac: double-click Blobnet.app.
+  If macOS blocks it: System Settings, "Privacy & Security", "Open Anyway" at the bottom.
+
+Linux: start Blobnet.x86_64.
+
+The warnings appear because the game isn't registered with Microsoft or Apple.
+
+On a phone: open https://fwieder.github.io/Blobnet/ and add it to the Home Screen. No download needed.
+
+New here? Start with the tutorial under "Maps". The game saves by itself.
+Old saved games may not work in newer versions.
+
+--------------------------------------------------------------------------------
+
+BLOBNET - Testversion
+
+Zuerst die Zip-Datei entpacken, dann:
+
+Windows: Blobnet.exe starten.
+  Warnt Windows ("Der Computer wurde durch Windows geschützt"): "Weitere Informationen", dann "Trotzdem ausführen".
+
+Mac: Blobnet.app doppelklicken.
+  Blockiert macOS sie: Systemeinstellungen, "Datenschutz & Sicherheit", ganz unten "Dennoch öffnen".
+
+Linux: Blobnet.x86_64 starten.
+
+Die Warnungen kommen, weil das Spiel nicht bei Microsoft oder Apple registriert ist.
+
+Am Handy: https://fwieder.github.io/Blobnet/ öffnen und zum Home-Bildschirm hinzufügen. Ohne Download.
+
+Sprache: Das Spiel startet auf Englisch, im Hauptmenü lässt es sich auf Deutsch umstellen.
+Neu hier? Fang mit dem Tutorial unter "Karten" an. Das Spiel speichert von selbst.
+Alte Spielstände funktionieren in neuen Versionen vielleicht nicht mehr.
