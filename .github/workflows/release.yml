@@ -1,0 +1,86 @@
+# Builds the game, publishes it as a release and puts the phone version on GitHub Pages.
+# Started by hand: Actions, Release, Run workflow.
+# Before that, raise config/version in project.godot and write release/NEWS.md.
+# Phones only get a new version through this, never through a normal push.
+name: Release
+
+on:
+  workflow_dispatch:
+
+concurrency: release
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATES: 4.8.stable
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+          [ -n "$version" ] || { echo "::error::No config/version in project.godot"; exit 1; }
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Version $version is already released. Raise config/version in project.godot first."
+            exit 1
+          fi
+          grep -qF "New in $version" release/NEWS.md || { echo "::error::release/NEWS.md doesn't mention version $version yet."; exit 1; }
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ] || {
+            echo "::error::GitHub Pages is not switched on yet: Settings, Pages, Source: GitHub Actions."; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-1
+
+      - name: Get Godot
+        run: |
+          [ -x ~/godot/godot ] && exit 0
+          mkdir -p ~/godot "$RUNNER_TEMP/dl" ~/.local/share/godot/export_templates
+          cd "$RUNNER_TEMP/dl"
+          url=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          for file in SHA512-SUMS.txt "Godot_v${GODOT_VERSION}_linux.x86_64.zip" "Godot_v${GODOT_VERSION}_export_templates.tpz"; do
+            curl -fsSL --retry 3 -O "$url/$file"
+          done
+          sha512sum --check --ignore-missing SHA512-SUMS.txt
+          unzip -q "Godot_v${GODOT_VERSION}_export_templates.tpz" templates/version.txt templates/macos.zip \
+            templates/windows_release_x86_64.exe templates/linux_release.x86_64
+          mv templates ~/.local/share/godot/export_templates/$GODOT_TEMPLATES
+          unzip -q "Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" ~/godot/godot
+
+      - name: Test and build
+        run: GODOT=~/godot/godot bash release/build.sh
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/pages
+
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" build/Blobnet_*.zip \
+            --target "$GITHUB_SHA" --title "Blobnet $VERSION" --notes-file release/NEWS.md
+
+  phone:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
