@@ -144,7 +144,7 @@ func _los() -> void:
 	await _ziehen(Vector2.ZERO, Vector2(5, 2), "60_weiche")
 	pruefe(welt.netz.blobs.has(Vector2(5, 2)) and welt.netz.blobs.values().any(func(b: Netz.Blob) -> bool: return b.art == Daten.WEICHE), "Automatische Weiche")
 	await _bild("61_weiche")
-	welt.netz.lern.i = 9
+	welt.netz.lern.i = 10
 	welt.netz.kern.stufe = 4
 	welt._konto_pruefen(1.0)
 	await _warten()
@@ -174,7 +174,7 @@ func _los() -> void:
 	netz.kern.stufe = 5
 	netz.kern.spez = 2
 	for art in range(Daten.FABRIK, Daten.NOVAGIESSEREI + 1):
-		netz.tech[art + 3] = 1
+		netz.tech[art + 3] = int(Daten.BAU.has(art))
 	netz.wege()
 	await _ziehen(Vector2.ZERO, Vector2(-2, -1))
 	pruefe(a._bauen.visible, "Die Bauauswahl erscheint")
@@ -365,8 +365,11 @@ func _los() -> void:
 	pruefe(welt.auswahl is Netz.Leitung, "Klick waehlt die Leitung")
 	netz.tech = [1, 5, 5, 5, 1, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 	netz.tech.resize(Daten.BEREICHE_ANZAHL)
+	netz.wege()
+	await _waehlen(netz.blobs[moos])
 	await _taste(KEY_U)
-	pruefe(welt.auswahl.stufe == 2, "U baut aus")
+	pruefe(not netz.blobs[moos].bau.is_empty(), "U baut aus")
+	netz.abbrechen(netz.blobs[moos])
 	await _klick(_ort(moos))
 	await _warten(6)
 	await _knopf(a._fenster_knoepfe.ausbau)
@@ -426,13 +429,13 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	await _waehlen(labor)
 	netz.schritt(80.0)   # Die laufende Entwicklung wird fertig.
 	await _warten(4)
-	await _knopf(a._fenster_knoepfe.bereich3)
-	pruefe(labor.projekt.get("i", -1) == 3, "Entwicklung per Knopf gestartet")
+	await _knopf(a._fenster_knoepfe.bereich12)
+	pruefe(labor.projekt.get("i", -1) == 12, "Entwicklung per Knopf gestartet")
 	await _bild("14_projekt")
 	await _knopf(a._fenster_knoepfe.projekt_ab)
 	pruefe(labor.projekt.is_empty(), "Entwicklung abgebrochen")
 	await _knopf(a._fenster_knoepfe.reiter.get_child(3))
-	pruefe(a._fenster_knoepfe["bereich7"].visible and not a._fenster_knoepfe.bereich3.visible, "Reiter Fabriken")
+	pruefe(a._fenster_knoepfe["bereich7"].visible and not a._fenster_knoepfe.bereich12.visible, "Reiter Fabriken")
 	await _bild("15_reiter")
 	await _knopf(a._fenster_knoepfe.reiter.get_child(0))
 	netz.tech[Daten.BRENNER + 3] = 9
@@ -461,7 +464,7 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	aether.hoehle = true
 	netz.wege()
 	netz.vorrat.fill(9000.0)
-	await _warten(4)
+	await _warten(16)
 	await _knopf(a._ziel_knopf)
 	pruefe(not netz.kern.bau.is_empty(), "Kern ausgebaut")
 	netz.abbrechen(netz.kern)
@@ -506,12 +509,8 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	await _knopf(a._fenster_knoepfe.abriss)
 	pruefe(not welt.netz.blobs.has(schub.feld), "Abriss beim zweiten Druck")
 	await _waehlen(knoten)
-	var plan: Dictionary = netz.strang_plan(knoten)
-	pruefe(plan.dran.size() == 2 and plan.stufe == 5, "Strang: %s" % [plan])
-	netz.vorrat.fill(5000.0)
+	pruefe(a._fenster_knoepfe.strang.visible and not a._fenster_knoepfe.ausbau.visible, "Knoten: alle Leitungen entwickeln")
 	await _bild("28_strang")
-	await _knopf(a._fenster_knoepfe.strang)
-	pruefe(knoten.leitungen[0].stufe == 5 and knoten.leitungen[1].stufe == 5, "Strang ausgebaut")
 	netz.vorrat.fill(600.0)
 	var feuer := _blob(Vector2(-2, 7), Daten.BRENNER, 2, knoten)
 	netz.wege()
@@ -548,7 +547,8 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	await _knopf(a._fenster_knoepfe.rueck)
 	pruefe(welt.auswahl.stufe == 2, "Zurueckgestuft %d %s %d" % [welt.auswahl.stufe, welt.netz.rueck_fehler(welt.auswahl), Time.get_ticks_msec() - welt._rueck_bis])
 	welt.auswahl.stufe = 1
-	await _warten(2)
+	await _warten(12)
+	pruefe(a._fenster_knoepfe.strang.visible, "Weiche: Durchsatz entwickeln")
 	# Erst erforschen: springt zum Thema
 	netz.tech[Daten.WEICHE + 3] = 1
 	await _warten(12)
@@ -574,13 +574,13 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	n.felsen.clear()
 	n.kern.stufe = 4
 	n.tech[Daten.FORSCHER + 3] = 1
-	n.up[0] = 2
-	n.up[1] = 1
+	n.up[5] = 2
+	n.up[6] = 1
 	var fz := n.neuer_blob(Vector2(-13, 9), Daten.FORSCHER)
-	var kn := n.neuer_blob(Vector2(-10, 9), Daten.WEICHE)
+	var kn := n.neuer_blob(Vector2(-10, 9), Daten.FABRIK)
 	var kz := n.neuer_blob(Vector2(-10, 12), Daten.KNOTEN)
-	n._ansetzen(kn, 0, n.anbau_felder(kn, 0)[0])
-	kn.up[0] = 1
+	n._ansetzen(kn, 5, n.anbau_felder(kn, 5)[0])
+	kn.up[5] = 1
 	n.neue_leitung(fz, kn)
 	n.neue_leitung(kn, kz)
 	n.neue_leitung(kz, n.neuer_blob(Vector2(-7, 12), Daten.LABOR))
@@ -592,24 +592,24 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	welt.kamera.position = Vector2(-9, 10) * welt.FELD
 	welt.auswahl = fz
 	await _warten(12)
-	pruefe(a._fenster_knoepfe["bereich100"].visible and not a._fenster_knoepfe.has("bereich1"), "Themen im Forschungszentrum")
+	pruefe(a._fenster_knoepfe["bereich3"].visible and a._fenster_knoepfe["bereich2"].visible and a._fenster_knoepfe.has("bereich103") and not a._fenster_knoepfe.has("bereich1"), "Themen im Entwicklungszentrum")
 	await _bild("55_forschung")
 	welt.auswahl = kn
 	await _warten(12)
 	await _bild("56_upgrades")
-	await _knopf(a._fenster_knoepfe.up0)
-	pruefe(kn.up[0] == 2, "Upgrade gekauft")
+	await _knopf(a._fenster_knoepfe.up5)
+	pruefe(kn.up[5] == 2, "Upgrade gekauft")
 	await _warten(12)
-	await _knopf(a._fenster_knoepfe.up1)
+	await _knopf(a._fenster_knoepfe.up6)
 	await _warten(12)
-	pruefe(welt.modus.get("anbau", -1) == 1, "Anbau platzieren")
+	pruefe(welt.modus.get("anbau", -1) == 6, "Anbau platzieren")
 	await _bild("57a_ansetzen")
 	await _knopf(a._setz_bauen)
 	await _warten(12)
-	pruefe(kn.up[1] == 1 and welt.teil_wahl == 1 and welt.auswahl == kn, "Anbau gebaut")
+	pruefe(kn.up[6] == 1 and welt.teil_wahl == 6 and welt.auswahl == kn, "Anbau gebaut")
 	await _warten(12)
 	await _bild("57_gekauft")
-	n.tech[Daten.WEICHE + 3] = 5
+	n.tech[Daten.FABRIK + 3] = 5
 	n.vorrat.fill(20.0)
 	for i in 3:
 		await _warten(12)
@@ -619,12 +619,39 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	await _bild("58_reihe")
 	welt.auswahl = fz
 	await _warten(12)
-	await _knopf(a._fenster_knoepfe.bereich101)
+	await _knopf(a._fenster_knoepfe.bereich3)
 	await _warten(12)
-	await _knopf(a._fenster_knoepfe.bereich101)
+	await _knopf(a._fenster_knoepfe.bereich3)
 	await _warten(12)
+	welt.auswahl = kz.leitungen[0]
+	await _warten(12)
+	await _knopf(a._fenster_knoepfe.strang)
+	await _warten(12)
+	pruefe(welt.auswahl == fz, "Leitung fuehrt zum Entwicklungszentrum")
+	# Umbauen: erst Platz und Drehung, dann bestaetigen
+	n.vorrat.fill(1000.0)
+	n.tech[Daten.PLASMAFABRIK + 3] = 1
+	welt.auswahl = kz
+	await _warten(12)
+	await _knopf(a._fenster_knoepfe.aktion)
+	await _warten(12)
+	welt.gebaeude_bauen(Daten.PLASMAFABRIK)
+	await _warten(12)
+	pruefe(welt.modus.get("wandelt") == kz and welt.modus.felder.size() > 3 and kz.art == Daten.KNOTEN, "Umbau zeigt erst den Platz")
+	var hin: Vector2 = welt.modus.felder.filter(func(f: Vector2) -> bool: return f != welt.modus.ort and f.distance_to(kz.feld) < 3.5 and range(4).all(func(d: int) -> bool: return not n.umbau_plan(kz, Daten.PLASMAFABRIK, f, {"dreh": d}).is_empty()))[-1]
+	await _ziehen(welt.modus.ort, hin, "62_umbau")
+	var dreh: int = welt.modus.dreh
+	await _knopf(a._setz_drehen)
+	await _warten(4)
+	pruefe(welt.modus.dreh != dreh, "Umbau gedreht")
+	dreh = welt.modus.dreh
+	await _bild("63_umbau_gedreht")
+	await _knopf(a._setz_bauen)
+	await _warten(4)
+	pruefe(kz.art == Daten.PLASMAFABRIK and kz.feld == hin and kz.dreh == dreh and kz.leitungen.size() == 2 and welt.auswahl == kz, "Umgebaut")
+	await _bild("64_umgebaut")
 	await _bild("59_plan")
-	pruefe(fz.plan.size() >= 1 and n.voraus(101) == 2, "Forschung angestellt")
+	pruefe(fz.plan.size() >= 1 and n.voraus(3) == 2, "Forschung angestellt")
 	welt._vergessen()
 
 	# Karten und Runden
@@ -660,7 +687,6 @@ func _grosses_netz(a: CanvasLayer) -> void:
 func _blob(feld: Vector2, art: int, stufe: int, an: Netz.Blob) -> Netz.Blob:
 	var blob: Netz.Blob = welt.netz.neuer_blob(feld, art)
 	blob.stufe = stufe
-	blob.basis = 5
 	welt.netz.neue_leitung(an, blob).stufe = 4
 	return blob
 

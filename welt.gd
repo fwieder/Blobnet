@@ -392,6 +392,8 @@ func _titelbild() -> void:
 	netz.entfalten()
 	fabrik.dreh = 2
 	netz._raster = {}
+	netz.tech[2] = 6
+	netz.tech[3] = 6
 	netz.wege()
 	netz.schritt(25.0)
 	_titel_kamera()
@@ -406,9 +408,8 @@ func _schau(feld: Vector2, art: int, stufe: int, an: Netz.Blob, roh := 0) -> Net
 		v.rest = 1e9
 		netz.vorkommen[feld] = v
 	var blob := netz.neuer_blob(feld, art)
-	blob.stufe = stufe
-	blob.basis = 8
-	netz.neue_leitung(an, blob).stufe = 6
+	blob.stufe = mini(stufe, Daten.max_stufe(art))
+	netz.neue_leitung(an, blob)
 	return blob
 
 
@@ -585,7 +586,7 @@ func _loslassen() -> void:
 func _zug_ergebnis(quelle: Netz.Blob, vi: int, feld: Vector2) -> Dictionary:
 	var l := _leitung_unter_maus()
 	var ort := (_maus_feld() * 4.0).round() / 4.0
-	var stand := [quelle.feld, vi, feld, l, ort if l else Vector2.ZERO, netz.blobs.size(), netz.leitungen.size(), netz.tech[Daten.LAENGE], Daten.sprache]
+	var stand := [quelle.feld, vi, feld, l, ort if l else Vector2.ZERO, netz.blobs.size(), netz.leitungen.size(), netz.tech[3], Daten.sprache]
 	if stand != _kette_fuer:
 		_kette_fuer = stand
 		var p := netz.zug_plan(quelle, vi, feld, l, ort)
@@ -624,20 +625,11 @@ func _ziehen(quelle: Netz.Blob, feld: Vector2) -> void:
 func gebaeude_bauen(art: int) -> void:
 	if bauplatz.is_empty():
 		return
-	var blob: Netz.Blob = bauplatz.get("blob")
-	if blob == null:
-		var ort := setz_ort(bauplatz, art)
-		if ort == Vector2.INF:
-			anzeige.melden(netz.zu_eng(art))
-		else:
-			_setzen_starten(art, ort)
-		return
-	if not tun(func() -> bool: return netz.umbauen(blob, art), "bau"):
-		anzeige.melden(netz.zu_eng(art) if netz.bezahlbar(netz.art_preis(art)) else netz.mangel(netz.art_preis(art)))
-		return
-	bauplatz = {}
-	if blob and art != Daten.KNOTEN:
-		auswahl = blob
+	var ort := setz_ort(bauplatz, art)
+	if ort == Vector2.INF:
+		anzeige.melden(netz.zu_eng(art))
+	else:
+		_setzen_starten(art, ort)
 
 
 # --- Gebaeude mit Form: erst zeigen, dann bauen ---
@@ -651,6 +643,8 @@ func setz_pruefen(o := {"start": modus.dreh}) -> Dictionary:
 			return {"dreh": modus.schiebt.dreh, "neu": []}
 		var plan := netz.schiebe_plan(modus.schiebt, modus.ort)
 		return plan if plan.has("neu") else {}
+	if modus.wandelt:
+		return netz.umbau_plan(modus.wandelt, modus.bau, modus.ort, o)
 	if modus.leitung:
 		return netz.einsatz_plan(modus.leitung, modus.ort, modus.bau, o)
 	o.vi = modus.vi
@@ -664,6 +658,8 @@ func _frei_fuer(platz: Dictionary, feld: Vector2, art: int) -> bool:
 
 ## Das naechste Feld zum Bauplatz, an dem das Gebaeude stehen kann, sonst Vector2.INF
 func setz_ort(platz: Dictionary, art: int) -> Vector2:
+	if platz.has("blob"):
+		return _naechster_ort(_umbau_felder(platz.blob, art, 2), platz.blob.feld)
 	var mitte: Vector2 = platz.stelle if platz.has("leitung") else platz.feld
 	var felder: Array[Vector2] = []
 	if platz.has("leitung"):
@@ -679,10 +675,29 @@ func setz_ort(platz: Dictionary, art: int) -> Vector2:
 	return bestes
 
 
+func _naechster_ort(felder: Array[Vector2], mitte: Vector2) -> Vector2:
+	var bestes := Vector2.INF
+	for feld in felder:
+		if feld.distance_to(mitte) < bestes.distance_to(mitte):
+			bestes = feld
+	return bestes
+
+
+func _umbau_felder(blob: Netz.Blob, art: int, w: int) -> Array[Vector2]:
+	var felder: Array[Vector2] = []
+	for x in range(-w, w + 1):
+		for y in range(-w, w + 1):
+			if not netz.umbau_plan(blob, art, blob.feld + Vector2(x, y)).is_empty():
+				felder.append(blob.feld + Vector2(x, y))
+	return felder
+
+
 func _setzen_starten(art: int, ort: Vector2) -> void:
 	var platz := bauplatz
 	var felder: Array[Vector2] = []
-	if platz.has("leitung"):
+	if platz.has("blob"):
+		felder = _umbau_felder(platz.blob, art, ceili(netz.grund_weite()))
+	elif platz.has("leitung"):
 		felder = netz.einsatzfelder(platz.leitung, art)
 	else:
 		var mitte := netz.punkt(platz.von, platz.vi)
@@ -691,7 +706,7 @@ func _setzen_starten(art: int, ort: Vector2) -> void:
 			for y in range(-w, w + 1):
 				if _frei_fuer(platz, mitte + Vector2(x, y), art):
 					felder.append(mitte + Vector2(x, y))
-	modus = {"art": "setzen", "bau": art, "von": platz.get("von"), "vi": platz.get("vi", 0), "leitung": platz.get("leitung"), "ort": ort, "dreh": 0, "felder": felder}
+	modus = {"art": "setzen", "bau": art, "von": platz.get("von"), "vi": platz.get("vi", 0), "leitung": platz.get("leitung"), "wandelt": platz.get("blob"), "ort": ort, "dreh": 0, "felder": felder}
 	modus.dreh = setz_pruefen().dreh
 	bauplatz = {}
 	auswahl = null
@@ -712,7 +727,7 @@ func setz_preis() -> Array[float]:
 		return netz.up_preis(modus.blob, modus.anbau, 0)
 	if modus.has("schiebt"):
 		return Daten.leer() if modus.ort == modus.schiebt.feld else netz.schiebe_preis(modus.schiebt)
-	if modus.leitung:
+	if modus.leitung or modus.wandelt:
 		return netz.art_preis(modus.bau)
 	return netz.pruefen(modus.von, modus.ort, modus.bau, {"vi": modus.vi, "start": modus.dreh}).preis
 
@@ -769,6 +784,18 @@ func setzen_fertig() -> void:
 	var o := {"vi": modus.vi, "start": modus.dreh}
 	var preis := setz_preis()
 	var fehler := "" if netz.bezahlbar(preis) else netz.mangel(preis)
+	if modus.wandelt:
+		var knoten: Netz.Blob = modus.wandelt
+		if netz.blobs.get(knoten.feld) != knoten:
+			modus = {}
+			return
+		if fehler != "" or not tun(func() -> bool: return netz.umbauen(knoten, modus.bau, modus.ort, o), "bau"):
+			anzeige.melden(fehler if fehler != "" else Daten.t("Not possible", "Geht nicht"))
+			return
+		modus = {}
+		auswahl = knoten
+		anzeige.freistellen()
+		return
 	if fehler == "" and modus.leitung == null:
 		fehler = netz.pruefen(modus.von, modus.ort, modus.bau, o).fehler
 	var neu: Netz.Blob = null
@@ -795,9 +822,10 @@ func _setzen_malen() -> void:
 	var h := FELD * 0.3
 	var farbe: Color = Daten.BAU[modus.bau].farbe
 	var plan := setz_pruefen() if platz_da else {}
-	if modus.has("schiebt"):
+	if modus.has("schiebt") or modus.wandelt:
+		var wer: Netz.Blob = modus.get("schiebt", modus.get("wandelt"))
 		for paar: Array in plan.get("neu", []):
-			_oben.draw_dashed_line(paar[0].ende(paar[0].anderer(modus.schiebt)) * FELD, z[paar[1]] * FELD, HELL, 4.0, 10.0, true, true)
+			_oben.draw_dashed_line(paar[0].ende(paar[0].anderer(wer)) * FELD, z[paar[1]] * FELD, HELL, 4.0, 10.0, true, true)
 	elif not plan.is_empty():
 		var paare := [[modus.leitung.pa, plan.ia], [modus.leitung.pb, plan.ib]] if modus.leitung else [[netz.punkt(modus.von, modus.vi), plan.zi]]
 		for paar: Array in paare:
@@ -902,21 +930,11 @@ func forschen(i: int) -> void:
 	anzeige.freistellen()
 
 
-## Baut den ganzen Strang aus oder fuehrt zu dem, was noch fehlt.
-func strang_ausbauen() -> void:
-	var plan := netz.strang_plan(auswahl)
-	if plan.is_empty():
-		return
-	if plan.fehlt:
-		forschen(netz.bereich(plan.fehlt))
-	elif plan.spez:
-		hin_zu(plan.spez)
-	else:
-		tun(func() -> bool: return netz.strang_ausbauen(auswahl))
-
-
 func ausbauen() -> void:
 	if auswahl == null:
+		return
+	if (auswahl is Netz.Leitung and auswahl.k != Daten.L_SCHUB) or (auswahl is Netz.Blob and Daten.nur_verbindung(auswahl.art)):
+		forschen(3)   # Alle Leitungen zusammen, im Entwicklungszentrum
 		return
 	var stufe := netz.ziel_stufe(auswahl)
 	if stufe >= netz.hoechste_stufe(auswahl) or netz.preis_ab(auswahl, stufe).is_empty():

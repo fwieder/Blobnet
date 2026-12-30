@@ -32,6 +32,8 @@ func _init() -> void:
 	_karten_und_konto()
 	_erste_karten()
 	_zurueck()
+	_eine_stufe()
+	_plaene_halten()
 	_speichern()
 	print("FEHLER: %d" % fehler)
 	quit(1 if fehler else 0)
@@ -50,6 +52,8 @@ func _leer() -> Netz:
 	netz.felsen.clear()
 	netz.kern.stufe = 6
 	netz.vorrat = Daten.leer()
+	netz.tech[2] = 6
+	netz.tech[3] = 6
 	return netz
 
 
@@ -70,9 +74,7 @@ func _sammler(netz: Netz, feld: Vector2, roh: int, stufe := 4) -> Netz.Blob:
 
 
 func _verbinden(netz: Netz, a: Netz.Blob, b: Netz.Blob) -> Netz.Leitung:
-	var leitung := netz.neue_leitung(a, b)
-	leitung.stufe = 6
-	return leitung
+	return netz.neue_leitung(a, b)
 
 
 ## Pakete pro Sekunde, ohne den Wert je Lieferung
@@ -230,29 +232,26 @@ func _forschung() -> void:
 	pruefe(netz.ports(netz.kern) == 4 and netz.frei(Daten.WEICHE), "Kern mit 4, Weiche von Anfang an")
 	var zentrum := netz.bauen(netz.kern, Vector2(1, 1), Daten.LABOR)
 	pruefe(not netz.entwickeln(zentrum, Daten.FABRIK + 3), "Die Fabrik braucht Kern-Stufe 2")
-	pruefe(netz.entwickeln(zentrum, Daten.WEICHE + 3), "Weiche erforschen")
-	netz.schritt(21.0)
+	pruefe(not netz.entwickeln(zentrum, 3) and netz.frei(Daten.FORSCHER), "Leitungen kommen aus dem Entwicklungszentrum")
 	pruefe(netz.frei(Daten.WEICHE) and not netz.frei(Daten.SPEICHER), "Nur die Weiche ist frei")
 	netz.vorrat.fill(300.0)
 	var weiche := netz.bauen(netz.kern, Vector2(-1, 1), Daten.WEICHE)
 	pruefe(netz.ports(weiche) == 3, "Eine Weiche hat 3 Anschluesse")
 	pruefe(netz.ports(netz.neuer_blob(Vector2(5, 5), Daten.FABRIK)) == 2 and netz.ports(netz.neuer_blob(Vector2(6, 6), Daten.KNOTEN)) == 2, "Fabrik: hinein und hinaus")
-	weiche.stufe = 10
+	weiche.stufe = 3
+	pruefe(netz.hoechste_stufe(weiche) == 3 and netz.ausbau_preis(weiche).is_empty(), "Weichen haben drei Stufen")
 	pruefe(netz.ports(weiche) == 5, "Eine Weiche hat hoechstens 5 Anschluesse")
-	# Leitungen gehen bis Stufe 15
-	netz.kern.stufe = 9
-	netz.tech[3] = 10
-	var lager := _drei_lager(netz, 9)
-	pruefe(netz.angebot(3, zentrum).preis.max() <= netz.fassungsvermoegen(), "Leitungen Stufe 11 bezahlbar")
-	netz.tech[3] = 15
-	var lang := netz.neue_leitung(netz.kern, netz.neuer_blob(Vector2(10, 0), Daten.KNOTEN))
-	netz.kern.stufe = 10
-	_stufen(netz, lager, 10)
-	while not netz.ausbau_preis(lang).is_empty():
-		pruefe(netz.ausbau_preis(lang).max() <= netz.fassungsvermoegen(), "Leitung passt: %d" % lang.stufe)
-		netz.vorrat.fill(99000.0)
-		pruefe(netz.ausbauen(lang), "Leitung ausbauen: %d" % lang.stufe)
-	pruefe(lang.stufe == 15 and netz.angebot(3, zentrum).is_empty(), "Leitung endet auf Stufe 15")
+	# Alle Leitungen und Weichen gemeinsam
+	var lager := _drei_lager(netz, 1)
+	for i: int in [2, 3]:
+		for stufe in range(1, Daten.MAX):
+			netz.tech[i] = stufe
+			var a := netz.angebot(i, zentrum)
+			pruefe(a.ab <= maxi(1, stufe) and a.preis.max() <= Daten.KAP[a.ab - 1] + 8.0 * Daten.VOLUMEN[a.ab - 1], "Thema %d Stufe %d bezahlbar: %s" % [i, stufe, a.preis.max()])
+		netz.tech[i] = Daten.MAX
+		pruefe(netz.angebot(i, zentrum).is_empty(), "Thema %d endet auf Stufe 10" % i)
+	netz.wege()
+	pruefe(netz.leitungen.all(func(l: Netz.Leitung) -> bool: return l.stufe == 10 and netz.rueck_preis(l).is_empty()) and netz.umschlag(weiche) == 240.0 and netz.grund_weite() == 9.0, "Alle auf einer Stufe")
 	netz.kern.stufe = 1
 	# Alles muss in den Kern passen, sonst waere es nie bezahlbar.
 	for art: int in Daten.BAU:
@@ -326,7 +325,7 @@ func _speichern() -> void:
 	alt.tech = [1, 3, 2, 2, 4, 2, 6]
 	alt.blobs[0].stufe = 3
 	var neu := Netz.aus_text(JSON.stringify(alt))
-	pruefe(neu != null and neu.tech[Daten.WEICHE + 3] == 4 and neu.tech[Daten.PORTAL + 3] == 0
+	pruefe(neu != null and neu.tech[Daten.WEICHE + 3] == 2 and neu.tech[3] == 2 and neu.leitungen[0].stufe == 2 and neu.tech[Daten.PORTAL + 3] == 0
 		and neu.tech[Daten.FABRIK_PORTS] == 1, "Alter Spielstand wird umgerechnet")
 	pruefe(Netz.aus_text("{\"version\": 99}") == null, "Fremder Spielstand wird erkannt")
 
@@ -366,17 +365,16 @@ func _kaverne() -> void:
 func _einsetzen() -> void:
 	var netz := _leer()
 	netz.vorrat.fill(1e5)
-	netz.tech.fill(9)
-	var weiche := _blob(netz, Vector2(6, 1), Daten.WEICHE)
+	netz.tech.fill(8)
+	var weiche := _blob(netz, Vector2(6, 1), Daten.WEICHE, 3)
 	var l := _verbinden(netz, weiche, netz.kern)
-	l.stufe = 8
 	l.bezahlt[0] = 101.0
 	var feld := netz.einsatzfeld(l, Vector2(4, 1))
 	var neu := netz.einsetzen(l, feld, Daten.PRESSE)
 	netz.richtung(neu.leitungen[0], weiche)
 	pruefe(neu.leitungen[0].gesperrt(weiche) and weiche.w[0] == INF and weiche.verbunden(), "Einbahn")
 	pruefe(feld == Vector2(4, 1) and neu != null and neu.leitungen.size() == 2 and neu.leitungen[0].stufe == 8
-		and neu.leitungen[0].bezahlt[0] + neu.leitungen[1].bezahlt[0] == 101.0 and netz.umschlag(neu) == Daten.UMSCHLAG[7]
+		and neu.leitungen[0].bezahlt[0] + neu.leitungen[1].bezahlt[0] == 101.0 and netz.umschlag(neu) == INF
 		and not netz.leitungen.has(l), "Presse in Leitung eingesetzt")
 
 
@@ -536,11 +534,11 @@ func _schlackig() -> void:
 	netz.kern.stufe = 9
 	var fabrik := _blob(netz, Vector2(4, 0), Daten.FABRIK)
 	pruefe(netz.schlacke_je(fabrik) == 2.0, "Schlacke normal")
-	fabrik.stufe = 5
-	pruefe(not netz.spezialisieren(fabrik, 3), "Erst erforschen")
+	pruefe(not netz.spezialisieren(fabrik, 2), "Erst erforschen")
 	netz.up[11] = 1
-	pruefe(netz.spezialisieren(fabrik, 3) and netz.schlacke_je(fabrik) == 6.0, "Schlackig macht dreimal so viel")
-	pruefe(Daten.SPEZ[Daten.FABRIK].size() == 3 and netz.umschlag(fabrik) > Daten.UMSCHLAG[4], "Fabrik laesst mehr durch")
+	pruefe(netz.spezialisieren(fabrik, 2) and netz.ausbeute(fabrik) == 0.5, "Effizient")
+	fabrik.up[7] = 2
+	pruefe(Daten.SPEZ[Daten.FABRIK].size() == 2 and netz.schlacke_je(fabrik) == 4.0, "Mehr Schlacke gibt es als Anbau")
 
 
 func _ecken() -> void:
@@ -585,7 +583,8 @@ func _formen() -> void:
 	netz.felsen[Vector2(8, -1)] = true
 	pruefe(netz.pruefen(k, Vector2(7, 0), Daten.NOVAGIESSEREI).fehler == netz.zu_eng(Daten.NOVAGIESSEREI), "Zu eng %s" % netz.pruefen(k, Vector2(7, 0), Daten.NOVAGIESSEREI).fehler)
 	var m := netz.bauen(k, Vector2(7, 0), Daten.KNOTEN)
-	pruefe(not netz.umbauen(m, Daten.NOVAGIESSEREI) and netz.umbauen(m, Daten.FABRIK), "Umbau nur mit Platz")
+	pruefe(not netz.umbauen(m, Daten.NOVAGIESSEREI) and netz.umbau_plan(m, Daten.FABRIK, Vector2(6, 2), {"dreh": 1}).get("dreh") == 1, "Umbau nur mit Platz")
+	pruefe(netz.umbauen(m, Daten.FABRIK, Vector2(6, 2), {"start": 1}) and m.dreh == 1 and netz.feld_blob(Vector2(6, 2)) == m and netz.feld_blob(Vector2(7, 0)) != m and m.leitungen[0].pa == k.feld, "Umbau an anderer Stelle, gedreht")
 	var frei := Netz.new(3, 1)
 	frei.kern.stufe = 9
 	frei.tech.fill(9)
@@ -612,26 +611,27 @@ func _upgrades() -> void:
 	netz.neue_leitung(l, z)
 	netz.wege()
 	netz.vorrat.fill(1e5)
-	pruefe(not netz.entwickeln(l, Daten.U0) and not netz.entwickeln(z, 1), "Jedes Zentrum hat seine Themen")
-	pruefe(netz.entwickeln(z, Daten.U0) and netz.entwickeln(l, 1), "Beide Zentren arbeiten")
+	pruefe(not netz.entwickeln(l, Daten.U0 + 3) and not netz.entwickeln(z, 1), "Jedes Zentrum hat seine Themen")
+	pruefe(netz.entwickeln(z, Daten.U0 + 3) and netz.entwickeln(l, 1), "Beide Zentren arbeiten")
 	netz.schritt(100.0)
-	pruefe(netz.up[0] == 1 and netz.angebot(Daten.U0, z).ab == 4, "Durchsatz erforscht, Level 2 ab Kern 4")
+	pruefe(netz.up[3] == 1 and netz.angebot(Daten.U0 + 3, z).ab == 4 and netz.angebot(Daten.U0, z).is_empty(), "Foerdertempo erforscht, Level 2 ab Kern 4")
 	pruefe(netz.angebot(1, l).ab == 2, "Stufe 3 ab Kern 2")
-	var k := _blob(netz, Vector2(4, 0), Daten.WEICHE)
-	var vorher := netz.umschlag(k)
-	pruefe(netz.anbauen(k, 0, Vector2(4, 1)) and is_equal_approx(netz.umschlag(k), vorher * 1.4) and not netz.up_kaufen(k, 0), "Durchsatz gekauft")
+	var k := _blob(netz, Vector2(4, 0), Daten.FABRIK)
+	netz.up[5] = 1
+	var vorher := netz.fabrik_tempo(k)
+	pruefe(netz.anbauen(k, 5, Vector2(5, 0)) and is_equal_approx(netz.fabrik_tempo(k), vorher * 1.25) and not netz.up_kaufen(k, 5), "Arbeitstempo gekauft")
 	var neu := Netz.aus_text(netz.als_text())
-	pruefe(neu != null and neu.up[0] == 1 and neu.blobs[Vector2(4, 0)].up[0] == 1, "Upgrades gespeichert")
+	pruefe(neu != null and neu.up[5] == 1 and neu.blobs[Vector2(4, 0)].up[5] == 1, "Upgrades gespeichert")
 	var alt: Dictionary = JSON.parse_string(netz.als_text())
 	alt.version = 12
 	alt.erase("up")
 	alt.tech.pop_back()
 	for b: Dictionary in alt.blobs:
 		b.erase("up")
-		if int(b.art) == Daten.WEICHE:
+		if int(b.art) == Daten.FABRIK:
 			b.spez = 1
 	neu = Netz.aus_text(JSON.stringify(alt))
-	pruefe(neu != null and neu.up[10] == 1 and neu.up[11] == 0 and not neu.frei(Daten.FORSCHER), "Alter Spielstand")
+	pruefe(neu != null and neu.up[11] == 1 and neu.up[12] == 0 and neu.frei(Daten.FORSCHER), "Alter Spielstand")
 
 
 func _warteschlangen() -> void:
@@ -644,12 +644,12 @@ func _warteschlangen() -> void:
 	netz.neue_leitung(netz.kern, k)
 	netz.wege()
 	netz.vorrat.fill(1e5)
-	netz.tech[Daten.WEICHE + 3] = 4
-	for i: int in [1, 1, 3, 1]:
+	netz.tech[Daten.WEICHE + 3] = 3
+	for i: int in [1, 1, 24, 1]:
 		pruefe(netz.planen(l, i), "Anstellen")
-	pruefe(l.projekt.i == 1 and l.plan == ([1, 3, 1] as Array[int]), "Reihe im Zentrum")
+	pruefe(l.projekt.i == 1 and l.plan == ([1, 24, 1] as Array[int]), "Reihe im Zentrum")
 	netz.schritt(400.0)
-	pruefe(netz.tech[1] == 4 and netz.tech[3] == 2 and l.plan.is_empty(), "Alles entwickelt")
+	pruefe(netz.tech[1] == 4 and netz.tech[24] == 1 and l.plan.is_empty(), "Alles entwickelt")
 	netz.vorrat.fill(0.0)
 	pruefe(netz.einreihen(k) and netz.einreihen(k) and k.bau.is_empty() and k.folge.size() == 2, "Ausbau wartet auf Rohstoffe")
 	var neu := Netz.aus_text(netz.als_text())
@@ -669,12 +669,12 @@ func _feste() -> void:
 		var k := _blob(netz, Vector2(x, 0), Daten.KNOTEN)
 		netz.neue_leitung(kette[-1], k)
 		kette.append(k)
-	pruefe(netz.leitungen.all(func(l: Netz.Leitung) -> bool: return not netz.ausbau_preis(l).is_empty()), "Nachbarn haben normale Leitungen")
+	pruefe(netz.leitungen.all(func(l: Netz.Leitung) -> bool: return netz.ausbau_preis(l).is_empty() and l.stufe == 4), "Leitungen haben keine eigene Stufe")
 	var h := _sammler(_leer(), Vector2(-6, 0), Daten.MOOS, 1)
 	h.vorkommen.rest = 0.0
 	h.hoehle = true
 	pruefe(netz.umschlag(h) == INF, "Kaverne leitet unbegrenzt")
-	var vor := netz.als_text().replace('"version":16', '"version":14')
+	var vor := netz.als_text().replace('"version":17', '"version":14')
 	var neu := Netz.aus_text(vor)
 	pruefe(neu != null and neu.leitungen[2].stufe == 4 and neu.leitungen[1].stufe == 4, "Alte Kette bleibt brauchbar")
 
@@ -683,30 +683,33 @@ func _anbauten() -> void:
 	var netz := Netz.new(1, 1)
 	netz.felsen.clear()
 	netz.sicht[Vector2.ZERO] = 30.0
-	netz.tech.fill(3)
-	for i: int in [8, 9, 16, 17, Daten.DURCHLASS + 3]:
-		netz.tech[i] = 0
+	for i in netz.tech.size():
+		netz.tech[i] = 3 if Netz.anfang(i) == 1 or Daten.BAU.has(i - 3) else 0
+	netz.tech[Daten.DURCHLASS + 3] = 0
+	netz.tech[Daten.VERSTAERKER + 3] = 0
+	netz.tech[Daten.SPEICHER + 3] = 0
+	netz.tech[Daten.PORTAL + 3] = 0
+	netz.tech[Daten.LAENGE] = 1
+	netz.tech[4] = 1
 	netz.kern.stufe = 6
-	netz.up.fill(2)
+	for u in netz.up.size():
+		netz.up[u] = 2 if not Daten.UPS[u].a.is_empty() else 0
 	netz.vorrat.fill(1e5)
-	var a := _blob(netz, Vector2(4, 0), Daten.WEICHE)
-	var b := _blob(netz, Vector2(8, 0), Daten.KNOTEN)
+	var a := _blob(netz, Vector2(5, 0), Daten.FABRIK)
+	var b := _blob(netz, Vector2(10, 0), Daten.KNOTEN)
 	netz.neue_leitung(netz.kern, a)
 	netz.wege()
-	pruefe(netz.anbau_fehler(a, 0, Vector2(3, 0)) != "" and netz.anbau_fehler(a, 0, Vector2(6, 0)) != "", "Nicht auf der Leitung, nicht zu weit weg")
-	pruefe(netz.anbauen(a, 1, Vector2(5, 0)) and netz.anbauen(a, 0, Vector2(4, 1)) and not netz.anbauen(a, 0, Vector2(4, -1)), "Einmal je Gebaeude")
-	var l := netz.neue_leitung(a, b, netz.zellen(a).find(Vector2(5, 0)))
-	pruefe(l.laenge == 3.0 and netz.belegt(a) == 2, "Leitung am Anbau")
-	pruefe(netz.anbau_weg(a, 1) != "" and netz.anbau_weg(a, 0) == "" and l.pa == netz.zellen(a)[l.ia], "Abreissen nur ohne Leitung")
-	netz.anbauen(a, 0, Vector2(4, 1))
-	pruefe(netz.up_einreihen(a, 0) and a.up[0] == 2, "Leveln")
-	pruefe(netz.verschieben(a, Vector2(4, 2)) == "" and netz.feld_blob(Vector2(4, 3)) == a and netz.feld_blob(Vector2(5, 0)) == null and l.pa == netz.zellen(a)[l.ia], "Mitverschoben")
+	pruefe(netz.anbau_fehler(a, 5, Vector2(4, 0)) != "" and netz.anbau_fehler(a, 5, Vector2(8, 0)) != "", "Nicht auf der Leitung, nicht zu weit weg")
+	pruefe(netz.anbauen(a, 5, Vector2(6, 0)) and netz.anbauen(a, 6, Vector2(5, 2)) and not netz.anbauen(a, 6, Vector2(4, 1)), "Einmal je Gebaeude")
+	var l := netz.neue_leitung(a, b, netz.zellen(a).find(Vector2(6, 0)))
+	pruefe(l.laenge == 4.0 and netz.belegt(a) == 2, "Leitung am Anbau")
+	pruefe(netz.anbau_weg(a, 5) != "" and netz.anbau_weg(a, 6) == "" and l.pa == netz.zellen(a)[l.ia], "Abreissen nur ohne Leitung")
+	netz.anbauen(a, 6, Vector2(5, 2))
+	pruefe(netz.up_einreihen(a, 6) and a.up[6] == 2, "Leveln")
+	pruefe(netz.verschieben(a, Vector2(5, 3)) == "" and netz.feld_blob(Vector2(6, 0)) == null and netz.zellen(a).size() == 6 and l.pa == netz.zellen(a)[l.ia], "Mitverschoben")
 	pruefe(netz.drehen(a) == "" and l.pa == netz.zellen(a)[l.ia], "Gedreht")
 	var neu := Netz.aus_text(netz.als_text())
 	pruefe(neu != null and neu.als_text() == netz.als_text(), "Anbauten gespeichert")
-	var c := _blob(netz, Vector2(-6, 4), Daten.KNOTEN)
-	netz.anbauen(c, 1, netz.anbau_felder(c, 1)[0])
-	pruefe(netz.umbauen(c, Daten.FABRIK) and not Netz.hat_teile(c), "Fabrik ohne Anbauten")
 
 
 func _anschluesse() -> void:
@@ -724,12 +727,65 @@ func _anschluesse() -> void:
 	pruefe(netz.ports(a) == 2 and netz.umschlag(a) == INF, "Kaverne hat 2")
 	var k := _blob(netz, Vector2(0, -5), Daten.KNOTEN)
 	var l := netz.neue_leitung(netz.kern, k)
-	l.stufe = 4
+	netz.tech[3] = 4
 	netz.wege()
-	pruefe(k.stufe == 4 and netz.ausbau_preis(k).is_empty(), "Knoten folgt seiner Leitung")
+	pruefe(k.stufe == 4 and l.stufe == 4 and netz.ausbau_preis(k).is_empty(), "Knoten folgt seiner Leitung")
 	var alt: Dictionary = JSON.parse_string(Netz.new(1, 0, 0).als_text())
 	alt.version = 15
 	alt.topf = [[50.0]]
 	alt.tech[6] = 2
 	var neu := Netz.aus_text(JSON.stringify(alt))
 	pruefe(neu != null and neu.vorrat[0] > 600.0 and neu.tech[6] == 1 and neu.tech[10] == 1, "Erstattung %s" % [neu.vorrat if neu else "-"])
+
+
+## Version 16: Jede Leitung und jede Weiche hatte ihre eigene Stufe, es gab Nebenkerne, Leitungslaenge und Durchsatz-Anbauten.
+func _eine_stufe() -> void:
+	var netz := Netz.new(1, 0, 0)
+	netz.felsen.clear()
+	var weiche := _blob(netz, Vector2(3, 0), Daten.WEICHE, 1)
+	var knoten := _blob(netz, Vector2(6, 0), Daten.KNOTEN, 1)
+	netz.neue_leitung(netz.kern, weiche)
+	netz.neue_leitung(weiche, knoten)
+	netz.wege()
+	var alt: Dictionary = JSON.parse_string(netz.als_text())
+	alt.version = 16
+	alt.tech[3] = 7
+	alt.tech[5] = 3
+	alt.tech[Daten.WEICHE + 3] = 6
+	alt.up[1] = 1
+	for b: Dictionary in alt.blobs:
+		if int(b.art) == Daten.WEICHE:
+			b.stufe = 5
+			b.basis = 6
+			b.up[1] = 1
+			b.teile[1] = [0, 1]
+			b.spez = 2
+		elif int(b.art) == Daten.KNOTEN:
+			b.art = Daten.NEBENKERN
+			b.stufe = 2
+			b.bezahlt = [2000.0]
+	var neu := Netz.aus_text(JSON.stringify(alt))
+	pruefe(neu != null and neu.leitungen.all(func(l: Netz.Leitung) -> bool: return l.stufe == 7) and neu.tech[2] >= 5 and neu.tech[5] == 1, "Leitungen auf der erforschten Stufe")
+	var w: Netz.Blob = neu.blobs[Vector2(3, 0)]
+	pruefe(w.stufe == 2 and w.spez == 0 and w.up[1] == 0 and w.teile[1] == null and neu.ports(w) == 4, "Weiche behaelt ihre Anschluesse")
+	pruefe(neu.blobs[Vector2(6, 0)].art == Daten.KNOTEN and neu.vorrat[0] > 2300.0 and neu.up[1] == 0, "Nebenkern und Anbauten erstattet: %s" % [neu.vorrat])
+	pruefe(Netz.aus_text(neu.als_text()).als_text() == neu.als_text(), "Danach stabil")
+
+
+## Ein Vorkommen direkt neben der Leitung: Der Plan darf nichts versprechen, was dann nicht geht.
+func _plaene_halten() -> void:
+	for samen in range(1, 13):
+		var netz := Netz.new(samen, 0, samen % 7)
+		for i in 25:
+			netz.vorrat.fill(1e5)
+			var blobs := netz.blobs.values()
+			var von: Netz.Blob = blobs[(i * 7 + samen) % blobs.size()]
+			var ziele := netz.vorkommen.keys().filter(func(f: Vector2) -> bool: return not netz.blobs.has(f) and netz.sichtbar(f))
+			ziele.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(von.feld) < b.distance_to(von.feld))
+			if ziele.is_empty():
+				break
+			var p := netz.zug_plan(von, 0, ziele[mini(i % 4, ziele.size() - 1)])
+			if p.has("abzweig") and p.fehler == "":
+				pruefe(netz.abzweigen(p) != null, "Plan haelt: Karte %d, %s" % [samen, p.feld])
+			elif p.fehler == "":
+				netz.bauen(von, ziele[mini(i % 4, ziele.size() - 1)])

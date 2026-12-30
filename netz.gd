@@ -25,12 +25,11 @@ class Blob:
 	var feld: Vector2
 	var art: int
 	var stufe := 1
-	var basis := 1                   ## Stufe des Knotens, aus dem dieser Blob entstand
+	var puffer := 0.0                ## Durchsatz, nach dem sich der Platz fuer wartende Pakete richtet
 	var folge: Array[int] = []       ## Warteschlange: -1 = naechste Stufe, sonst Nummer in Daten.UPS
 	var plan: Array[int] = []        ## Zentren: Themen, die als Naechstes drankommen
 	var teile: Array = []            ## Anbauten: Versatz zum Anker bei Drehung 0 oder null
 	var up: Array[int] = []          ## gekaufte Upgrades, siehe Daten.UPS
-	var sorten: Array[float] = []    ## wann jeder Rohstoff zuletzt hindurchlief
 	var spez := 0                    ## 0 = noch keine Spezialisierung, sonst 1 bis 3
 	var roh := -1                    ## Rohstoff, nur bei Sammlern
 	var vorkommen: Vorkommen = null
@@ -83,8 +82,6 @@ class Blob:
 	func _init() -> void:
 		teile.resize(Daten.U_KAUF)
 		up.resize(Daten.U_KAUF)
-		sorten.resize(Daten.ARTEN)
-		sorten.fill(-1e9)
 		for liste: Array[float] in [w, f, g, v]:
 			liste.resize(Daten.ARTEN)
 			liste.fill(UNENDLICH)
@@ -121,7 +118,7 @@ class Blob:
 			return int(Daten.PLATZ[stufe - 1]) * (3 if spez == 1 else 1)
 		if art == Daten.PORTAL and spez == 1:
 			return Daten.LAGER * 10
-		return maxi(Daten.LAGER, floori(Daten.UMSCHLAG[stufe - 1] / 2.0))
+		return maxi(Daten.LAGER, floori(puffer / 2.0))
 
 
 class Leitung:
@@ -229,9 +226,8 @@ func _init(karten_samen := 0, schwierigkeit := 0, karte := 0) -> void:
 	ueber.resize(Daten.ARTEN)
 	tech.resize(Daten.BEREICHE_ANZAHL)
 	up.resize(Daten.UPS.size())
-	for i in Daten.ERSTES_GEBAEUDE:
-		tech[i] = 1
-	tech[Daten.WEICHE + 3] = 1
+	for i in tech.size():
+		tech[i] = anfang(i)
 	kern = neuer_blob(Vector2.ZERO, Daten.KERN)
 	if land.has("aufgaben"):
 		_level_start()
@@ -587,6 +583,7 @@ func neue_leitung(a: Blob, b: Blob, ia := 0, ib := 0) -> Leitung:
 	leitung.pb = punkt(b, ib)
 	leitung.laenge = abstand(leitung.pa, leitung.pb)
 	leitung.k = linie_zu(a, b, b.art)
+	leitung.stufe = tech[3]
 	leitung.rohr = leitung.k == Daten.L_ROHR
 	a.leitungen.append(leitung)
 	b.leitungen.append(leitung)
@@ -624,17 +621,17 @@ func _zahlen(kosten: Array[float], ziel: RefCounted = null) -> void:
 			ziel.bezahlt[i] += kosten[i]
 
 
-## Jedes weitere Entwicklungszentrum kostet doppelt so viel.
+## Jedes weitere Zentrum einer Art kostet doppelt so viel.
 func art_preis(art: int) -> Array[float]:
 	if art == Daten.SPEICHER:   # Jedes weitere Lager kostet die Haelfte mehr.
 		var anzahl := 0
 		for blob: Blob in blobs.values():
 			anzahl += int(blob.art == art)
 		return _passend(Daten.mal(Daten.BAU[art].preis, pow(1.5, anzahl)))
-	if art != Daten.LABOR:
+	if art != Daten.LABOR and art != Daten.FORSCHER:
 		return _passend(Daten.mal(Daten.BAU[art].preis))
-	var n := zentren().size()
-	var faktor := pow(2.0, n)
+	var n := zentren(art).size()
+	var faktor := pow(2.0, n) * (2.0 if art == Daten.FORSCHER else 1.0)
 	return _passend(Daten.mal([40.0 * faktor, 20.0 * faktor if n > 0 else 0.0, 10.0 * faktor if n > 1 else 0.0]))
 
 
@@ -649,16 +646,18 @@ func leitung_preis(laenge: float) -> Array[float]:
 	return Daten.mal([2.0 * laenge + 0.5 * laenge * laenge])
 
 
+## Womit man anfaengt: Weiche und Entwicklungszentrum muss man nicht erforschen.
+static func anfang(i: int) -> int:
+	return 1 if i < Daten.ERSTES_GEBAEUDE or i == Daten.WEICHE + 3 or i == Daten.FORSCHER + 3 else 0
+
+
+## Leitungen und Knoten haben keine eigenen Stufen.
 func hoechste_stufe(ding: RefCounted) -> int:
-	if ding is Leitung and ding.k == Daten.L_SCHUB:
-		return 1
-	return Daten.L_MAX if ding is Leitung else Daten.MAX
+	return 1 if ding is Leitung or Daten.nur_verbindung(ding.art) else Daten.max_stufe(ding.art)
 
 
-## Leer, wenn die hoechste Stufe erreicht ist. ding = Blob oder Leitung
+## Leer, wenn die hoechste Stufe erreicht ist
 func ausbau_preis(ding: RefCounted) -> Array[float]:
-	if ding is Blob and Daten.nur_verbindung(ding.art):
-		return []
 	var stufe: int = ding.stufe
 	if stufe >= hoechste_stufe(ding):
 		return []
@@ -666,8 +665,8 @@ func ausbau_preis(ding: RefCounted) -> Array[float]:
 	if feld >= 0 and stufe >= tech[feld] and not gibt_forschung(feld):
 		return []
 	var teuer := Daten.teuer(stufe) * (1.0 if lern.is_empty() else Daten.L_AUSBAU)
-	if ding is Leitung:
-		return _passend(Daten.mische(Daten.P_LEITUNG, stufe, Daten.LEITUNG_FAKTOR * ding.laenge * teuer))
+	if ding.art == Daten.WEICHE:
+		return _passend(Daten.mal(Daten.V_PREIS[stufe - 1], 1.0 if lern.is_empty() else Daten.L_AUSBAU))
 	if ding == kern:
 		return kern_preis(stufe)
 	return _passend(Daten.mische(Daten.P_SAMMLER + ding.roh if ding.art == Daten.SAMMLER else ding.art, stufe, Daten.A_FAKTOR[ding.art] * teuer))
@@ -748,6 +747,9 @@ func kette(von: Blob, vi: int, feld: Vector2) -> Dictionary:
 				ohne.append(ziel)
 			if _strecke(a[3][0], hier, INF, ohne, null, extra) > 0:
 				continue
+			# Was die Kette selbst schon gebaut hat, darf nicht im Weg liegen
+			if extra.any(func(x: Array) -> bool: return punkt_abstand(hier, x[0], x[1]) < 0.45 or punkt_abstand(x[0], a[3][0], hier) < 0.45):
+				continue
 		fertige[hier] = true
 		if ende:
 			var punkte: Array[Vector2] = []
@@ -808,10 +810,6 @@ func _geteilt(l: Leitung, c: Vector2, tu: Callable) -> Variant:
 	return ergebnis
 
 
-func _weiche_weite(l: Leitung) -> float:
-	return tech[Daten.LAENGE] - 1.0 + Daten.WEITE[mini(Daten.MAX, l.stufe) - 1]
-
-
 func voll_belegt(blob: Blob, k := 0) -> bool:
 	return belegt(blob, k) >= ports(blob, k)
 
@@ -859,10 +857,9 @@ func weiche_plan(b: Blob, feld: Vector2, partner: Blob = null, pi := 0) -> Dicti
 					wo.append({"d": abstand(c, q), "nr": wo.size(), "l": l, "c": c})
 	wo.sort_custom(_naehe)
 	var weiche := art_preis(Daten.WEICHE)
-	var rand := weite(partner) if partner else grund_weite()
+	var weit := grund_weite()
 	for o in wo:
-		var weit := maxf(rand, _weiche_weite(o.l))
-		if o.d <= weit + 0.001 and _geteilt(o.l, o.c, func() -> int: return _strecke(o.c, q, weit, [partner] if partner else [])) == 0 and not einsatz_plan(o.l, o.c, Daten.WEICHE).is_empty():
+		if o.d <= weit + 0.001 and _geteilt(o.l, o.c, func() -> bool: return _strecke(o.c, q, weit, [partner] if partner else []) == 0 and (partner != null or not _auf_leitung(q))) and not einsatz_plan(o.l, o.c, Daten.WEICHE).is_empty():
 			var preis := weiche
 			if not ist_frei:
 				preis = Daten.plus(preis, leitung_preis(o.d))
@@ -877,7 +874,6 @@ func weiche_plan(b: Blob, feld: Vector2, partner: Blob = null, pi := 0) -> Dicti
 		var w := neuer_blob(o.c, Daten.WEICHE)
 		blobs.erase(o.c)
 		_raster = {}
-		w.basis = mini(Daten.MAX, o.l.stufe)
 		var kt: Dictionary = _geteilt(o.l, o.c, func() -> Dictionary: return kette(w, 0, feld))
 		if not kt.is_empty():
 			var plan := {"l": o.l, "p": o.c, "kette": kt, "preis": Daten.plus(weiche, kt.preis)}
@@ -894,7 +890,7 @@ func linien_plan(von: Blob, vi: int, l: Leitung, ort: Vector2) -> Dictionary:
 			or art_fehler(von, null, art) != "" or voll_belegt(von, l.k):
 		return {}
 	var p := punkt(von, vi)
-	var weit := maxf(weite(von), _weiche_weite(l))
+	var weit := grund_weite()
 	var wo: Array[Dictionary] = []
 	var alle := einsatzfelder(l, art)
 	for nr in alle.size():
@@ -985,48 +981,21 @@ func kennt(r: int) -> bool:
 	return false
 
 
-## Ein umgebauter Knoten leitet mindestens so gut weiter wie vorher.
-func leitstufe(blob: Blob) -> int:
-	if blob.art == Daten.SAMMLER or blob.art == Daten.KERN:
-		return blob.stufe
-	return maxi(blob.basis, blob.stufe)
-
-
+## Reichweite: fuer alle gleich, waechst mit der Stufe der Leitungen
 func grund_weite() -> float:
-	return 3.0 + tech[Daten.LAENGE]
+	return Daten.L_WEITE[tech[3] - 1]
 
 
-func weite(blob: Blob) -> float:
-	var basis := 4.0 if blob.art == Daten.SAMMLER else Daten.WEITE[leitstufe(blob) - 1]
-	var arm := (blob.art in [Daten.KNOTEN, Daten.SCHLACKEKNOTEN] and blob.spez == 2) or (blob.art == Daten.WEICHE and blob.spez == 1) or (blob.art == Daten.VERSTAERKER and blob.spez == 2)
-	return basis + tech[Daten.LAENGE] - 1.0 + (4.0 if arm else 0.0) + 2.0 * blob.up[1]
-
-
-## Upgrades fuer Knoten, Weichen und Sammler: mehr Durchsatz, reine Linie, Knotenpunkt
-func _up_leiten(blob: Blob) -> float:
-	var faktor := 1.0 + 0.4 * blob.up[0]
-	if blob.up[2] > 0 or blob.up[8] > 0:
-		var n := sorten_zahl(blob)
-		if blob.up[2] > 0 and n < 2:
-			faktor *= 2.0
-		if blob.up[8] > 0:
-			faktor *= 1.0 + 0.2 * maxi(0, n - 1)
-	return faktor
-
-
-## Wie viele verschiedene Rohstoffe liefen zuletzt hindurch?
-func sorten_zahl(blob: Blob) -> int:
-	var n := 0
-	for wann in blob.sorten:
-		n += int(zeit - wann < Daten.U_FRISCH)
-	return n
+func weite(_blob: Blob) -> float:
+	return grund_weite()
 
 
 func umschlag(blob: Blob) -> float:
-	if blob.art == Daten.SAMMLER or Daten.nur_verbindung(blob.art):   # Die Leitung ist die Grenze
+	if blob.art in [Daten.SAMMLER, Daten.PRESSE] or Daten.nur_verbindung(blob.art):   # Die Leitung ist die Grenze
 		return INF
-	var express := (blob.spez == 2 and blob.art in [Daten.SPEICHER, Daten.WEICHE, Daten.PRESSE])
-	return _up_leiten(blob) * Daten.UMSCHLAG[leitstufe(blob) - 1] * (2.0 if express or blob.art == Daten.OFEN else ((3.0 if durch() else 1.5) if blob.ist_fabrik() else 1.0))
+	if blob.art == Daten.WEICHE:
+		return Daten.W_MENGE[tech[2] - 1]
+	return Daten.UMSCHLAG[blob.stufe - 1] * (2.0 if blob.art == Daten.OFEN else (1.5 if blob.ist_fabrik() else 1.0))
 
 
 ## So viele Leitungen passen an einen Blob. k = Leitungsart:
@@ -1044,7 +1013,9 @@ func ports(blob: Blob, k := Daten.eigen(blob.art)) -> int:
 		return 2 if blob.art == Daten.PORTAL else (1 if Daten.kann_rohr(blob.art) else 0)
 	if blob.art == Daten.SAMMLER:
 		return 2 if blob.hoehle else 1
-	if blob.art == Daten.WEICHE or blob.art == Daten.BRENNER:
+	if blob.art == Daten.WEICHE:
+		return int(Daten.V_PORTS[blob.stufe - 1])
+	if blob.art == Daten.BRENNER:
 		return int(Daten.W_PORTS[blob.stufe - 1])
 	if blob.art == Daten.KERN:
 		return int(Daten.K_PORTS[blob.stufe - 1])
@@ -1316,14 +1287,10 @@ func _up_kosten(u: int, faktor: float) -> Array[float]:
 	return preis
 
 
-## Wer gehoert dazu? Knoten und Weichen eines Strangs, sonst alle derselben Art, Sammler nur vom selben Rohstoff.
+## Wer gehoert dazu? Alle derselben Art, Sammler nur vom selben Rohstoff.
 ## Leer oder dran, level, preis
 func up_gruppe(blob: Blob, u: int) -> Dictionary:
-	var alle: Array = []
-	if blob.art in [Daten.KNOTEN, Daten.SCHLACKEKNOTEN, Daten.WEICHE]:
-		alle = strang(blob).filter(func(x: RefCounted) -> bool: return up_moeglich(x, u) and x.up[u] > 0)
-	else:
-		alle = blobs.values().filter(func(x: Blob) -> bool: return x.art == blob.art and x.roh == blob.roh and x.verbunden() and up_moeglich(x, u) and x.up[u] > 0)
+	var alle: Array = blobs.values().filter(func(x: Blob) -> bool: return x.art == blob.art and x.roh == blob.roh and x.verbunden() and up_moeglich(x, u) and x.up[u] > 0)
 	if alle.size() < 2:
 		return {}
 	var level: int = alle.map(func(x: Blob) -> int: return up_ziel(x, u)).min()
@@ -1431,14 +1398,48 @@ func _erstatten(daten: Dictionary) -> void:
 	for stufe in range(mini(tech[Daten.FABRIK_PORTS], Daten.P_PREIS.size() + 1), 1, -1):
 		geben.call(Daten.mal(Daten.P_PREIS[stufe - 2], Daten.F_BAU))
 	tech[Daten.FABRIK_PORTS] = 1
+	for stufe in range(1, tech[2]):
+		geben.call(Daten.mische(Daten.KNOTEN, stufe, 0.6 * Daten.forsch_teuer(stufe)))
+	tech[2] = 1
+	for blob: Blob in blobs.values():
+		if Daten.nur_verbindung(blob.art):
+			for stufe in range(1, blob.stufe + int(not blob.bau.is_empty())):
+				geben.call(_passend(Daten.mische(blob.art, stufe, Daten.A_FAKTOR[blob.art] * Daten.teuer(stufe))))
+			blob.bau = {}
+			blob.spez = 0
+			blob.folge = blob.folge.filter(func(f: int) -> bool: return f >= 0)
+		var weg := func(i: int) -> bool: return i == 2 or i == Daten.FABRIK_PORTS or i == Daten.UNIVERSITAET + 3
+		blob.plan = blob.plan.filter(func(i: int) -> bool: return not weg.call(i))
+		if not blob.projekt.is_empty() and weg.call(int(blob.projekt.i)):
+			geben.call(blob.projekt.preis)
+			blob.projekt = {}
+
+
+## Vor Version 17 hatte jede Leitung ihre eigene Stufe. weichen: [Stufe, Durchsatz-Level] aller Weichen
+func _vereinheitlichen(weichen: Array) -> void:
+	var geben := func(preis: Array) -> void: vorrat = Daten.plus(vorrat, Daten.voll(preis))
+	if not lern.is_empty() and lern.i >= 5:
+		lern.i += 1   # Das Tutorial hat eine Aufgabe mehr
+	for stufe in range(1, tech[Daten.LAENGE]):
+		geben.call(Daten.mische(Daten.P_LAENGE, stufe, Daten.forsch_teuer(stufe)))
+	tech[Daten.LAENGE] = 1
+	for stufe in tech[Daten.NEBENKERN + 3]:
+		geben.call(Daten.mal([2000.0, 1500.0, 1000.0, 600.0, 150.0], 1.98 * pow(1.08, stufe)))
+	tech[Daten.NEBENKERN + 3] = 0
 	for u in up.size():
 		if Daten.UPS[u].a.is_empty():
 			for level in up[u]:
 				geben.call(_passend(_up_kosten(u, Daten.UF_FAKTOR * pow(Daten.UF_MEHR, level))))
 			up[u] = 0
-	for stufe in range(1, tech[2]):
-		geben.call(Daten.mische(Daten.KNOTEN, stufe, 0.6 * Daten.forsch_teuer(stufe)))
+	tech[3] = mini(Daten.L_MAX, tech[3])
+	var kraft := 5.0
+	for w: Array in weichen:
+		kraft = maxf(kraft, Daten.UMSCHLAG[w[0] - 1] * (1.0 + 0.4 * w[1]))
 	tech[2] = 1
+	while tech[2] < tech[3] and Daten.W_MENGE[tech[2] - 1] < kraft:
+		tech[2] += 1
+	var neu := func(stufe: int) -> int: return 3 if stufe > 7 else (2 if stufe > 3 else 1)
+	tech[Daten.WEICHE + 3] = neu.call(tech[Daten.WEICHE + 3])
 	for blob: Blob in blobs.values():
 		for u in Daten.U_KAUF:
 			if blob.up[u] > 0 and not Daten.UPS[u].a.has(blob.art):
@@ -1447,17 +1448,23 @@ func _erstatten(daten: Dictionary) -> void:
 				blob.up[u] = 0
 				while blob.folge.has(u):
 					blob.folge.erase(u)
-		if Daten.nur_verbindung(blob.art):
+		if blob.art == Daten.WEICHE:
 			for stufe in range(1, blob.stufe + int(not blob.bau.is_empty())):
-				geben.call(_passend(Daten.mische(blob.art, stufe, Daten.A_FAKTOR[blob.art] * Daten.teuer(stufe))))
+				geben.call(_passend(Daten.mische(Daten.WEICHE, stufe, Daten.A_FAKTOR[Daten.WEICHE] * Daten.teuer(stufe))))
 			blob.bau = {}
+			blob.stufe = neu.call(blob.stufe)
+			tech[Daten.WEICHE + 3] = maxi(tech[Daten.WEICHE + 3], blob.stufe)
+			blob.folge.clear()
+			blob.bezahlt = Daten.voll(art_preis(Daten.WEICHE))
+		if blob.spez > 0 and (not Daten.SPEZ.has(blob.art) or blob.spez > Daten.SPEZ[blob.art].size()):
 			blob.spez = 0
-			blob.folge = blob.folge.filter(func(f: int) -> bool: return f >= 0)
-		var weg := func(i: int) -> bool: return i == 2 or i == Daten.FABRIK_PORTS or i == Daten.UNIVERSITAET + 3 or (i >= Daten.U0 and Daten.UPS[i - Daten.U0].a.is_empty())
+		var weg := func(i: int) -> bool: return i in [2, 3, Daten.LAENGE, Daten.NEBENKERN + 3, Daten.WEICHE + 3] or (i >= Daten.U0 and Daten.UPS[i - Daten.U0].a.is_empty())
 		blob.plan = blob.plan.filter(func(i: int) -> bool: return not weg.call(i))
 		if not blob.projekt.is_empty() and weg.call(int(blob.projekt.i)):
 			geben.call(blob.projekt.preis)
 			blob.projekt = {}
+	for l in leitungen:
+		l.folge.clear()
 
 
 func up_kaufen(blob: Blob, u: int) -> bool:
@@ -1589,7 +1596,7 @@ static func punkt_abstand(p: Vector2, a: Vector2, b: Vector2) -> float:
 ## ohne = Blob, dessen eigene Leitungen nicht zaehlen (beim Verschieben)
 func _auf_leitung(feld: Vector2, ohne: Blob = null) -> bool:
 	for l in leitungen:
-		if not l.portal and l.a != ohne and l.b != ohne and punkt_abstand(feld, l.pa, l.pb) < 0.45:
+		if not l.portal and (ohne == null or (l.a != ohne and l.b != ohne)) and punkt_abstand(feld, l.pa, l.pb) < 0.45:
 			return true
 	return false
 
@@ -1690,7 +1697,7 @@ func _umhaengen(blob: Blob, feld: Vector2, d: int) -> Dictionary:
 			continue
 		var n := l.anderer(blob)
 		var p := l.ende(n)
-		var w := _beste_zelle(z, p, maxf(weite(n), weite(blob)), [n, blob], blob, extra, l.ia if l.a == blob else l.ib)
+		var w := _beste_zelle(z, p, maxf(grund_weite(), l.laenge), [n, blob], blob, extra, l.ia if l.a == blob else l.ib)
 		if w[0] < 0:
 			return {"f": w[2]}
 		neu.append([l, w[0]])
@@ -1926,7 +1933,6 @@ func einsetzen(l: Leitung, feld: Vector2, art: int, o := {}) -> Blob:
 	neu.dreh = plan.dreh
 	_raster = {}
 	_zahlen(preis, neu)
-	neu.basis = mini(Daten.MAX, l.stufe)   # leitet von Anfang an so gut wie die Leitung
 	var weg_a := abstand(l.pa, punkt(neu, plan.ia))
 	var teil := weg_a / (weg_a + abstand(punkt(neu, plan.ib), l.pb))
 	leitungen.erase(l)
@@ -1936,7 +1942,6 @@ func einsetzen(l: Leitung, feld: Vector2, art: int, o := {}) -> Blob:
 		var halb := neue_leitung(n, neu, l.ia, plan.ia) if erste else neue_leitung(neu, n, plan.ib, l.ib)
 		n.leitungen.pop_back()
 		n.leitungen[stelle] = halb
-		halb.stufe = l.stufe
 		halb.zu = l.zu
 		for i in l.bezahlt.size():
 			var anteil := floorf(l.bezahlt[i] * teil)
@@ -1953,36 +1958,67 @@ func einsetzen(l: Leitung, feld: Vector2, art: int, o := {}) -> Blob:
 	return neu
 
 
-## Macht aus einem Knoten ein anderes Gebaeude.
-func umbauen(blob: Blob, art: int) -> bool:
-	var preis := art_preis(art)
-	if Daten.eigen(art) > 0 or art in [Daten.BRENNER, Daten.DURCHLASS] or blob.art != Daten.KNOTEN or not blob.bau.is_empty() or art == Daten.KNOTEN \
-			or not frei(art) or not bezahlbar(preis):
+## Wie blob als "art" auf dem Feld stehen kann: {dreh, neu} mit neuen Feldern der Leitungen, oder leer
+func umbau_plan(blob: Blob, art: int, feld: Vector2, o := {}) -> Dictionary:
+	var alte_art := blob.art
+	var alte_teile := blob.teile
+	var plan := {}
+	feld_blob(blob.feld)   # Raster vorher bauen, sonst entsteht es mit der neuen Form
+	blob.art = art
+	blob.teile = []
+	blob.teile.resize(Daten.U_KAUF)
+	for i in 4:
+		var d: int = (o.get("start", 0) + i) % 4
+		if (o.has("dreh") and d != o.dreh) or not form_geht(art, feld, d, blob):
+			continue
+		var neu := _umhaengen(blob, feld, d)
+		if neu.has("neu"):
+			plan = {"dreh": d, "neu": neu.neu}
+			break
+	blob.art = alte_art
+	blob.teile = alte_teile
+	return plan
+
+
+## Macht aus einem Knoten ein anderes Gebaeude, wenn man will gleich an einer anderen Stelle.
+func umbauen(blob: Blob, art: int, feld := Vector2.INF, o := {}) -> bool:
+	if feld == Vector2.INF:
+		feld = blob.feld
+	if Daten.eigen(art) > 0 or art == Daten.BRENNER or blob.art != Daten.KNOTEN or not blob.bau.is_empty() or art == Daten.KNOTEN \
+			or not frei(art) or not bezahlbar(art_preis(art)):
 		return false
-	var d := drehung(art, blob.feld, blob)
-	if d < 0:
+	var plan := umbau_plan(blob, art, feld, o)
+	if plan.is_empty():
 		return false
-	# Anbauten, die nicht zur neuen Art passen oder der Form im Weg sind, werden erstattet.
-	var weg: Array = range(Daten.U_KAUF).filter(func(u: int) -> bool: return blob.teile[u] != null and (Daten.FORM.has(art) or not Daten.UPS[u].a.has(art)))
-	for u: int in weg:
-		vorrat = Daten.plus(vorrat, up_wert(blob, u))
-	_teile_aendern(blob, func() -> void:
-		for u: int in weg:
-			blob.teile[u] = null
-			blob.up[u] = 0
-		if Daten.FORM.has(art):
-			blob.dreh = d)
-	_zahlen(preis, blob)
-	blob.basis = maxi(blob.basis, blob.stufe)
+	_zahlen(art_preis(art), blob)
 	blob.art = art
 	blob.stufe = 1
 	blob.spez = 0
 	blob.folge.clear()
-	_raster = {}
-	for l in blob.leitungen:
-		_enden(l)
+	blob.teile.fill(null)
+	blob.up.fill(0)
+	_umsetzen(blob, feld)
+	_umgehaengt(blob, plan.dreh, plan.neu)
 	_fertig_gebaut(blob)
 	return true
+
+
+func _umsetzen(blob: Blob, feld: Vector2) -> void:
+	var alt := blob.feld
+	if alt == feld:
+		return
+	blobs.erase(alt)
+	blob.feld = feld
+	blobs[feld] = blob
+	for leitung in blob.leitungen:
+		if leitung.portal:
+			continue
+		# Schalter benachbarter Weichen zeigen auf das neue Feld.
+		var n := leitung.anderer(blob)
+		for eintrag: Array in n.sperre.keys():
+			if eintrag[1] == alt:
+				n.sperre.erase(eintrag)
+				n.sperre[[eintrag[0], feld]] = true
 
 
 func _fertig_gebaut(blob: Blob) -> void:
@@ -2026,83 +2062,21 @@ func schalten(weiche: Blob, r: int, nachbar: Blob) -> void:
 	wege()
 
 
-## Ein Strang: Leitungen einer Art samt den Knoten dazwischen, bis zur naechsten Verzweigung oder einem anderen Gebaeude.
-func strang(ding: RefCounted) -> Array:
-	var knoten := func(b: Blob) -> bool: return b.art == Daten.KNOTEN or b.art == Daten.SCHLACKEKNOTEN
-	if ding is Leitung:
-		if ding.k == Daten.L_SCHUB or ding.portal:
-			return []
-	elif not knoten.call(ding) and ding.art != Daten.WEICHE:
-		return []
-	var teile := []
-	var warten := [ding]
-	while not warten.is_empty():
-		var x: RefCounted = warten.pop_front()
-		if teile.has(x):
-			continue
-		teile.append(x)
-		if x is Leitung:
-			for b: Blob in [x.a, x.b]:
-				if (knoten.call(b) or b.hoehle) and b.leitungen.size() == 2:
-					warten.append(b)
-		else:
-			for l: Leitung in x.leitungen:
-				if not l.portal:
-					warten.append(l)
-	return teile.filter(func(x: RefCounted) -> bool: return x is Leitung or not x.hoehle)   # Kavernen haben ihre eigenen Stufen
-
-
-## Alle Teile auf der niedrigsten Stufe steigen um eine. Was gerade umgebaut wird, zaehlt schon als fertig.
-## Leer, wenn es nichts gibt. Sonst: dran, stufe, preis, fehlt (nicht erforscht), spez (Entscheidung fehlt)
-func strang_plan(ding: RefCounted) -> Dictionary:
-	var alle := strang(ding).filter(func(x: RefCounted) -> bool: return ziel_stufe(x) < hoechste_stufe(x) and not preis_ab(x, ziel_stufe(x)).is_empty())
-	if alle.size() < 2:
-		return {}
-	var stufe := Daten.L_MAX
-	for x: RefCounted in alle:
-		stufe = mini(stufe, ziel_stufe(x))
-	var plan := {"dran": [], "stufe": stufe + 1, "preis": Daten.leer(), "fehlt": null, "spez": null}
-	for x: RefCounted in alle:
-		if ziel_stufe(x) != stufe:
-			continue
-		plan.dran.append(x)
-		plan.preis = Daten.plus(plan.preis, preis_ab(x, stufe))
-		if plan.fehlt == null and not entwickelt_ab(x, stufe):
-			plan.fehlt = x
-		if plan.spez == null and spez_fehlt(x):
-			plan.spez = x
-	return plan
-
-
-func strang_ausbauen(ding: RefCounted) -> bool:
-	var plan := strang_plan(ding)
-	if plan.is_empty() or plan.fehlt or plan.spez:
-		return false
-	var ging := false
-	for x: RefCounted in plan.dran:
-		ging = einreihen(x) or ging
-	return ging
-
-
 func ausbauen(ding: RefCounted) -> bool:
 	var preis := ausbau_preis(ding)
 	if preis.is_empty() or not ding.bau.is_empty() or not ist_entwickelt(ding) or spez_fehlt(ding) \
 			or not bezahlbar(preis):
 		return false
 	_zahlen(preis, ding)
-	if ding is Leitung:
-		ding.stufe += 1
-		wege()
-	else:
-		var dauer := bau_dauer(ding.stufe)
-		ding.bau = {"rest": dauer, "dauer": dauer}
-		_wirkung()
+	var dauer := bau_dauer([4, 8][ding.stufe - 1] if ding.art == Daten.WEICHE else ding.stufe)
+	ding.bau = {"rest": dauer, "dauer": dauer}
+	_wirkung()
 	return true
 
 
 ## Eine Stufe zurueck kostet halb so viel wie der Ausbau dieser Stufe. Leer = geht nicht.
 func rueck_preis(ding: RefCounted) -> Array[float]:
-	if ding == kern or ding.stufe < 2 or (ding is Leitung and (ding.portal or ding.k == Daten.L_SCHUB)):
+	if ding == kern or ding is Leitung or ding.stufe < 2:
 		return []
 	ding.stufe -= 1
 	var preis := ausbau_preis(ding)
@@ -2138,7 +2112,6 @@ func zurueckstufen(ding: RefCounted) -> String:
 		ding.bezahlt[i] = maxf(0.0, ding.bezahlt[i] - voll[i])
 	ding.folge = ding.folge.filter(func(f: int) -> bool: return f >= 0)
 	if ding is Blob:
-		ding.basis = mini(ding.basis, ding.stufe)
 		if ding.stufe < Daten.SPEZ_AB:
 			ding.spez = 0
 	wege()
@@ -2208,20 +2181,8 @@ func verschieben(blob: Blob, feld: Vector2) -> String:
 		return fehler
 	var plan := schiebe_plan(blob, feld)
 	_zahlen(schiebe_preis(blob))
-	var alt := blob.feld
-	blobs.erase(alt)
-	blob.feld = feld
-	blobs[feld] = blob
+	_umsetzen(blob, feld)
 	_umgehaengt(blob, plan.dreh, plan.neu)
-	for leitung in blob.leitungen:
-		if leitung.portal:
-			continue
-		# Schalter benachbarter Weichen zeigen auf das neue Feld.
-		var n := leitung.anderer(blob)
-		for eintrag: Array in n.sperre.keys():
-			if eintrag[1] == alt:
-				n.sperre.erase(eintrag)
-				n.sperre[[eintrag[0], feld]] = true
 	if blob.art == Daten.TURM:
 		_spaehen(blob)
 	wege()
@@ -2256,7 +2217,7 @@ func ist_entwickelt(ding: RefCounted) -> bool:
 
 ## Leer, wenn der Bereich fertig ist. Sonst: stufe, ab, preis, dauer, belegt
 func angebot(i: int, zentrum: Blob, davor := 0) -> Dictionary:
-	if i == Daten.FABRIK_PORTS or i == 2 or (i >= Daten.U0 and Daten.UPS[i - Daten.U0].a.is_empty()):
+	if i == Daten.FABRIK_PORTS or i == Daten.LAENGE or (i >= Daten.ERSTES_GEBAEUDE and i < Daten.U0 and not Daten.BAU.has(i - 3)) or (i >= Daten.U0 and Daten.UPS[i - Daten.U0].a.is_empty()):
 		return {}
 	var laeuft := blobs.values().any(func(b: Blob) -> bool: return b.projekt.get("i", -1) == i)
 	if i >= Daten.U0:
@@ -2278,13 +2239,16 @@ func angebot(i: int, zentrum: Blob, davor := 0) -> Dictionary:
 		a.ab = Daten.BAU[i - 3].ab
 		a.preis = Daten.mal(Daten.BAU[i - 3].preis, Daten.BAU[i - 3].get("forsch", Daten.U_FAKTOR) * Daten.F_BAU * sparen)
 		a.dauer = Daten.U_DAUER[a.ab]
-	elif i == Daten.FABRIK_PORTS:
-		a.ab = Daten.P_KERN[stufe - 1]
-		a.preis = Daten.mal(Daten.P_PREIS[stufe - 1], Daten.F_BAU * sparen)
-		a.dauer = Daten.P_DAUER[stufe - 1]
+	elif i == 2 or i == 3:
+		a.ab = Daten.stufe_ab(i, stufe + 1)
+		a.preis = Daten.mische(Daten.P_LEITUNG if i == 3 else Daten.P_WEICHEN, stufe, (Daten.L_FAKTOR if i == 3 else Daten.W_FAKTOR) * sparen)
+		a.dauer = Daten.E_DAUER[stufe - 1]
+	elif i == Daten.WEICHE + 3:
+		a.ab = Daten.stufe_ab(i, stufe + 1)
+		a.preis = Daten.mal(Daten.V_FORSCH[stufe - 1], sparen)
+		a.dauer = Daten.V_DAUER[stufe - 1]
 	else:
-		var was: int = i - 3 if gebaeude else [0, Daten.SAMMLER, Daten.KNOTEN, Daten.P_LEITUNG, 0, Daten.P_LAENGE][i]
-		a.preis = Daten.mische(was, stufe, (Daten.E_FAKTOR_GEBAEUDE if gebaeude else Daten.E_FAKTOR[i]) * Daten.forsch_teuer(stufe) * sparen)
+		a.preis = Daten.mische(i - 3 if gebaeude else Daten.SAMMLER, stufe, (Daten.E_FAKTOR_GEBAEUDE if gebaeude else Daten.E_FAKTOR[i]) * Daten.forsch_teuer(stufe) * sparen)
 		if gebaeude:   # Jede weitere Stufe kostet mindestens 20 % mehr als die davor (ganz teure Gebaeude 8 %), gerechnet ab dem Freischalten
 			var mindestens := Daten.mal(Daten.BAU[i - 3].preis)
 			for k in mindestens.size():
@@ -2353,13 +2317,14 @@ func _suche(r: int, ziele: Array[Blob], zu_fabrik := false, zu_brenner := false)
 
 ## Reisezeit jedes Blobs bis zum naechsten Ziel, fuer jeden Rohstoff einzeln.
 func wege() -> void:
+	for l in leitungen:
+		l.stufe = tech[3]
 	for blob: Blob in blobs.values():
 		if Daten.nur_verbindung(blob.art):
-			var stufe := Daten.MAX if not blob.leitungen.is_empty() else 1
-			for l in blob.leitungen:
-				stufe = mini(stufe, l.stufe)
-			blob.stufe = stufe
-			blob.basis = stufe
+			blob.stufe = tech[3]
+		blob.puffer = maxf(Daten.UMSCHLAG[blob.stufe - 1], Daten.L_MENGE[tech[3] - 1])
+		if blob.art == Daten.WEICHE:
+			blob.puffer = maxf(blob.puffer, Daten.W_MENGE[tech[2] - 1])
 	_raster = {}
 	var alle: Array[Blob] = []
 	var kerne: Array[Blob] = []
@@ -2369,9 +2334,6 @@ func wege() -> void:
 	var brenner: Array[Blob] = []
 	alle.assign(blobs.values())
 	for l in leitungen:
-		if l.portal:
-			var express := 2 if l.a.spez == 2 or l.b.spez == 2 else 0
-			l.stufe = mini(Daten.L_MAX, mini(leitstufe(l.a), leitstufe(l.b)) + express)
 		if l.k > 0 or l.zu > 0:
 			rohre = true
 	for blob in alle:
@@ -2706,7 +2668,7 @@ func _arbeiten(blob: Blob, delta: float) -> void:
 						up[i - Daten.U0] = stufe
 					else:
 						tech[i] = stufe
-					if i == Daten.DURCHLASS + 3:
+					if i == 2 or i == 3:
 						wege()
 					blob.projekt = {}
 					entwickelt.emit(i, stufe)
@@ -2874,7 +2836,6 @@ func _weiterleiten(blob: Blob, delta: float) -> void:
 		var l := _gewaehlt
 		var paket := Paket.new()
 		paket.inhalt = blob.lager.pop_at(stelle)
-		blob.sorten[paket.inhalt % Daten.PAKET_BASIS] = zeit
 		paket.von = blob
 		paket.nach = l.anderer(blob)
 		paket.s = maxf(-l.pause, 0.0) * l.tempo()
@@ -3054,7 +3015,7 @@ func _ankommen(paket: Paket) -> void:
 func als_text() -> String:
 	var reste := []
 	for v: Vorkommen in vorkommen.values():
-		reste.append(roundi(v.rest))
+		reste.append(ceili(v.rest - 0.000001))
 	var turm_liste := []
 	for feld in sicht:
 		turm_liste.append([feld.x, feld.y, sicht[feld]])
@@ -3063,14 +3024,14 @@ func als_text() -> String:
 		var sperren := []
 		for eintrag: Array in b.sperre:
 			sperren.append([eintrag[0], eintrag[1].x, eintrag[1].y])
-		blob_liste.append({"x": b.feld.x, "y": b.feld.y, "art": b.art, "stufe": b.stufe, "basis": b.basis,
+		blob_liste.append({"x": b.feld.x, "y": b.feld.y, "art": b.art, "stufe": b.stufe, "basis": 1,
 			"spez": b.spez, "folge": b.folge, "plan": b.plan, "up": b.up, "teile": b.teile.map(func(t: Variant) -> Variant: return null if t == null else [t.x, t.y]), "bezahlt": b.bezahlt, "projekt": b.projekt, "bau": b.bau, "lager": b.lager,
 			"halten": b.halten, "schlacke": b.schlacke, "hoehle": b.hoehle, "dreh": b.dreh, "klein": b.klein, "anteil": b.anteil, "ein": b.ein, "press": b.press,
 			"sperre": sperren})
 	var leitung_liste := []
 	for l in leitungen:
 		leitung_liste.append([l.a.feld.x, l.a.feld.y, l.b.feld.x, l.b.feld.y, l.stufe, l.bezahlt, l.portal, l.zu, l.k, l.ia, l.ib, l.folge])
-	return JSON.stringify({"version": 16, "up": up, "samen": samen, "schwer": schwer, "welche": welche, "lern": lern, "zeit": zeit, "vorrat": vorrat,
+	return JSON.stringify({"version": 17, "up": up, "samen": samen, "schwer": schwer, "welche": welche, "lern": lern, "zeit": zeit, "vorrat": vorrat,
 		"rate": rate, "tech": tech, "reste": reste,
 		"sicht": turm_liste, "blobs": blob_liste, "leitungen": leitung_liste})
 
@@ -3100,7 +3061,7 @@ static func _tech_laden(netz: Netz, daten: Dictionary) -> void:
 ## Gibt null zurueck, wenn der Spielstand nicht lesbar ist.
 static func aus_text(text: String) -> Netz:
 	var json := JSON.new()
-	if json.parse(text) != OK or not json.data is Dictionary or not json.data.get("version") in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]:
+	if json.parse(text) != OK or not json.data is Dictionary or not json.data.get("version") in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0]:
 		return null
 	var daten: Dictionary = json.data
 	if daten.version < 16.0 and int(daten.get("welche", 0)) >= Daten.L_AB:
@@ -3131,17 +3092,25 @@ static func aus_text(text: String) -> Netz:
 		liste[i].rest = float(daten.reste[i])
 		if daten.version < 5.0:   # Seitdem ist jedes Vorkommen dreimal so gross.
 			liste[i].rest = minf(liste[i].voll, floorf(liste[i].rest + liste[i].voll * 2.0 / 3.0 + 0.5))
+	var entfallen := {}
+	var weichen := []
 	for b: Dictionary in daten.blobs:
 		var feld := Vector2(b.x, b.y)
 		var art := int(b.art)
+		if art == Daten.WEICHE:
+			weichen.append([maxi(int(b.basis), int(b.stufe)), int(b.up[0]) if b.get("up", []).size() > 0 else 0])
 		# Resonator und Quelle gibt es nicht mehr, und Aufbereitungen und Verstaerker brauchen jetzt eigene Leitungen: Sie werden zu Knoten, und alles wird erstattet.
 		if art == Daten.FRUEHER_RESONATOR or art == Daten.FRUEHER_QUELLE or (art == Daten.OFEN and daten.version < 6.0) \
-				or (art == Daten.VERSTAERKER and daten.version < 7.0) or art == Daten.SPEICHER:
+				or (art == Daten.VERSTAERKER and daten.version < 7.0) or art == Daten.SPEICHER or art == Daten.NEBENKERN:
 			art = Daten.KNOTEN
+			entfallen[feld] = true
 			netz.vorrat = Daten.plus(netz.vorrat, b.bezahlt)
 			b.bezahlt = []
 			b.spez = 0
-			b.basis = 1
+			b.folge = []
+			b.up = []
+			b.teile = []
+			b.dreh = 0
 			b.halten = false
 			b.bau = {}
 		if not b.projekt.is_empty() and int(b.projekt.i) in [Daten.VERSTAERKER + 3, Daten.SPEICHER + 3, Daten.PORTAL + 3, Daten.FRUEHER_RESONATOR + 3, Daten.FRUEHER_QUELLE + 3]:
@@ -3154,7 +3123,6 @@ static func aus_text(text: String) -> Netz:
 			return null
 		var blob := netz.kern if art == Daten.KERN else netz.neuer_blob(feld, art)
 		blob.stufe = int(b.stufe)
-		blob.basis = int(b.basis)
 		blob.spez = int(b.spez)
 		for f: float in b.get("folge", []):
 			blob.folge.append(int(f))
@@ -3195,7 +3163,7 @@ static func aus_text(text: String) -> Netz:
 	for l: Array in daten.leitungen:
 		if not (netz.blobs.has(Vector2(l[0], l[1])) and netz.blobs.has(Vector2(l[2], l[3]))):
 			continue
-		var leitung := netz.neue_leitung(netz.blobs[Vector2(l[0], l[1])], netz.blobs[Vector2(l[2], l[3])], int(l[9]) if l.size() > 9 else 0, int(l[10]) if l.size() > 10 else 0)
+		var leitung := netz.neue_leitung(netz.blobs[Vector2(l[0], l[1])], netz.blobs[Vector2(l[2], l[3])], int(l[9]) if l.size() > 9 and not entfallen.has(Vector2(l[0], l[1])) else 0, int(l[10]) if l.size() > 10 and not entfallen.has(Vector2(l[2], l[3])) else 0)
 		leitung.stufe = int(l[4])
 		if l.size() > 11:
 			for f: float in l[11]:
@@ -3250,9 +3218,12 @@ static func aus_text(text: String) -> Netz:
 		for leitung in netz.leitungen:
 			if not leitung.portal and leitung.k != Daten.L_SCHUB and leitung.laenge < 1.5:
 				leitung.stufe = maxi(leitung.stufe, netz.tech[3])
-	netz.tech[Daten.WEICHE + 3] = maxi(1, netz.tech[Daten.WEICHE + 3])
+	for i: int in [Daten.WEICHE + 3, Daten.FORSCHER + 3]:
+		netz.tech[i] = maxi(1, netz.tech[i])
 	if daten.version < 16.0:
 		netz._erstatten(daten)
+	if daten.version < 17.0:
+		netz._vereinheitlichen(weichen)
 	netz._raster = {}
 	netz.wege()
 	return netz

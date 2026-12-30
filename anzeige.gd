@@ -502,8 +502,10 @@ func entwickelt(bereich: int, stufe: int) -> void:
 		text = Daten.t("Developed: %s. Choose for each blob from level 5", "Entwickelt: %s. Wähle je Blob ab Stufe 5") % Daten.bereich(bereich)
 	elif bereich >= Daten.U0:
 		text = Daten.t("Developed: %s %d. Click a building to add it", "Entwickelt: %s %d. Klick ein Gebäude an und setz es an") % [Daten.bereich(bereich), stufe]
-	elif bereich == Daten.FABRIK_PORTS:
-		text = Daten.t("Developed: factories have +%d connections", "Entwickelt: Fabriken haben +%d Anschlüsse") % (stufe - 1)
+	elif bereich == 3:
+		text = Daten.t("All lines are now stronger: level %d", "Alle Leitungen sind jetzt stärker: Stufe %d") % stufe
+	elif bereich == 2:
+		text = Daten.t("All switches are now stronger: level %d", "Alle Weichen sind jetzt stärker: Stufe %d") % stufe
 	elif stufe == 1:
 		text = Daten.t("You can now build: ", "Du kannst jetzt bauen: ") + Daten.bereich(bereich)
 	melden(text, Daten.BAU[Daten.ort(bereich)].farbe, 5.0)
@@ -873,7 +875,7 @@ func _setzen_zeigen(netz: Netz) -> void:
 	_setzen.titel.text = Daten.bereich(Daten.U0 + welt.modus.anbau) if welt.modus.has("anbau") else _art_name(welt.modus.bau)
 	_setz_bauen.disabled = not netz.bezahlbar(preis) or welt.modus.has("zug")
 	var schiebt: bool = welt.modus.has("schiebt")
-	_setz_bauen.zeigen([[(Daten.t("Leave it here", "Hier lassen") if preis.max() <= 0.0 else Daten.t("Move", "Verschieben")) if schiebt else Daten.t("Build", "Bauen")] + _preis(netz, preis)])
+	_setz_bauen.zeigen([[(Daten.t("Leave it here", "Hier lassen") if preis.max() <= 0.0 else Daten.t("Move", "Verschieben")) if schiebt else (Daten.t("Convert", "Umbauen") if welt.modus.get("wandelt") else Daten.t("Build", "Bauen"))] + _preis(netz, preis)])
 	_setz_drehen.visible = not schiebt and Netz.dreht(welt.modus.bau)
 	_setz_drehen.zeigen([[Daten.t("Rotate", "Drehen")]])
 
@@ -886,6 +888,8 @@ func _hinweis_text(netz: Netz) -> String:
 		return Daten.t("Drag it to a green dot, then click Move. Its lines and add-ons come along.", "Zieh es auf einen grünen Punkt und klick dann auf Verschieben. Leitungen und Anbauten kommen mit.")
 	if welt.modus.get("leitung"):
 		return Daten.t("Drag the part along the line, or click Build if it is already right.", "Zieh das Teil an der Leitung entlang oder klick auf Bauen, wenn es schon richtig liegt.")
+	if welt.modus.get("wandelt"):
+		return Daten.t("Drag it to a green dot and turn it as you like, then click Convert. Its lines come along.", "Zieh es auf einen grünen Punkt, dreh es, wie du magst, und klick dann auf Umbauen. Die Leitungen kommen mit.")
 	if not welt.modus.is_empty():
 		return Daten.t("Drag it to where you want it, or click Build if it is already right.", "Zieh es dorthin, wo es stehen soll, oder klick auf Bauen, wenn es schon richtig liegt.")
 	var blobs := netz.blobs.values()
@@ -904,7 +908,7 @@ func _hinweis_text(netz: Netz) -> String:
 		return Daten.t("Drag to an empty cell and pick a research center. That is where you research new levels.",
 			"Zieh auf ein leeres Feld und wähle ein Forschungszentrum. Dort erforschst du neue Stufen.")
 	var ohne_projekt := zentren.all(func(b: Netz.Blob) -> bool: return b.projekt.is_empty())
-	if ohne_projekt and netz.tech.max() == 1 and netz.tech.count(1) == Daten.ERSTES_GEBAEUDE:
+	if ohne_projekt and range(netz.tech.size()).all(func(i: int) -> bool: return netz.tech[i] == Netz.anfang(i)):
 		_ziele = zentren
 		return Daten.t("Click your pink research center and start researching.", "Klick auf dein rosa Forschungszentrum und starte eine Forschung.")
 	if netz.kern.stufe < Daten.MAX and not netz.passt(netz.ausbau_preis(netz.kern)):
@@ -912,8 +916,15 @@ func _hinweis_text(netz: Netz) -> String:
 			"Die nächste Kern-Stufe kostet mehr, als der Kern fasst. Leere ein Vorkommen: Es wird zur Kaverne und gibt Platz. Mit einem Verbrenner geht das schneller.")
 	_ziele = blobs.filter(func(b: Netz.Blob) -> bool: return b.stau > 0.5) + netz.leitungen.filter(func(l: Netz.Leitung) -> bool: return l.stau > 0.5)
 	if _ziele:
-		return Daten.t("Red means bottleneck: upgrade that exact line or blob, or add a second line.",
-			"Rot heißt Engpass: Bau genau diese Leitung oder diesen Blob aus oder leg eine zweite Leitung.")
+		var weichen := _ziele.filter(func(x: RefCounted) -> bool: return x is Netz.Blob and x.art == Daten.WEICHE)
+		var linien := _ziele.filter(func(x: RefCounted) -> bool: return x is Netz.Leitung)
+		if weichen:
+			_ziele = weichen
+			return Daten.t("A red switch is a bottleneck: develop “Switch throughput” in a development center.", "Eine rote Weiche ist ein Engpass: Entwickle „Weichen-Durchsatz“ in einem Entwicklungszentrum.")
+		if linien:
+			_ziele = linien
+			return Daten.t("A red line is a bottleneck: develop “Lines” in a development center, put a press before it or lay a second one.", "Eine rote Leitung ist ein Engpass: Entwickle „Leitungen“ in einem Entwicklungszentrum, setz eine Presse davor oder leg eine zweite.")
+		return Daten.t("Red means bottleneck: upgrade this building.", "Rot heißt Engpass: Bau dieses Gebäude aus.")
 	_ziele = blobs.filter(func(b: Netz.Blob) -> bool: return netz.spez_waehlbar(b) and b.bau.is_empty())
 	if _ziele.size() > 1:
 		return Daten.t("%d blobs can be specialised. Click here to go to the next one.", "%d Blobs können sich spezialisieren. Klick hier, um zum nächsten zu springen.") % _ziele.size()
@@ -944,8 +955,8 @@ func _hinweis_text(netz: Netz) -> String:
 		for p in range(Daten.HARZ, Daten.ARTEN):
 			if not gefordert.is_empty() and gefordert[p] > 0.0 and not gibt.call(func(b: Netz.Blob) -> bool: return b.ist_fabrik() and b.produkt() == p):
 				return _fabrik_hinweis(netz, p)
-	if netz.kern.stufe >= 4 and netz.gibt_bau(Daten.FORSCHER) and netz.zentren(Daten.FORSCHER).is_empty():
-		return Daten.t("Build a development center. It offers add-ons for your buildings, such as more throughput.", "Bau ein Entwicklungszentrum. Es bietet Anbauten für deine Gebäude, etwa mehr Durchsatz.") if netz.frei(Daten.FORSCHER) else Daten.t("Research the development center. It offers add-ons for your buildings, such as more throughput.", "Erforsche das Entwicklungszentrum. Es bietet Anbauten für deine Gebäude, etwa mehr Durchsatz.")
+	if netz.kern.stufe >= 2 and netz.gibt_bau(Daten.FORSCHER) and netz.zentren(Daten.FORSCHER).is_empty():
+		return Daten.t("Build a development center. It makes all your lines and switches stronger at once.", "Bau ein Entwicklungszentrum. Es macht alle deine Leitungen und Weichen auf einmal stärker.")
 	if netz.kern.stufe >= 2 and netz.sicht.is_empty():
 		return Daten.t("A watchtower near the edge clears the fog. Rich deposits are hidden there.", "Ein Spähturm am Rand lichtet den Nebel. Dort liegen ergiebige Vorkommen.")
 	return ""
@@ -1093,9 +1104,7 @@ func _bauen_zeigen(netz: Netz) -> void:
 			continue
 		var preis := Daten.plus(netz.art_preis(art), leitung)
 		var raum := true
-		if Daten.FORM.has(art) and platz.has("blob"):
-			raum = netz.drehung(art, platz.blob.feld, platz.blob) >= 0
-		elif Daten.FORM.has(art):
+		if Daten.FORM.has(art):
 			var orte: Dictionary = platz.get_or_add("orte", {})
 			if not orte.has(art):
 				orte[art] = welt.setz_ort(platz, art)
@@ -1168,7 +1177,7 @@ func _fenster_bauen(netz: Netz, ding: RefCounted, art: int) -> void:
 		_fenster_knoepfe["reiter"] = Bauteile.Reiter.new(_labor_reiter, func(i: int) -> void: _labor_reiter = i)
 		_fenster.inhalt.add_child(_fenster_knoepfe.reiter)
 		for i in Daten.alle_themen().filter(func(n: int) -> bool: return Daten.ort(n) == art):
-			var bild_art: int = Daten.UPS[i - Daten.U0].a[0] if i >= Daten.U0 else (Daten.FABRIK if i == Daten.DURCHLASS + 3 else i - 3) if i >= Daten.ERSTES_GEBAEUDE else (Daten.FABRIK if i == Daten.FABRIK_PORTS else Daten.KNOTEN)
+			var bild_art: int = Daten.UPS[i - Daten.U0].a[0] if i >= Daten.U0 else i - 3 if i >= Daten.ERSTES_GEBAEUDE else (Daten.WEICHE if i == 2 else Daten.KNOTEN)
 			var bild := Bauteile.Bild.new(bild_art, (1 if bild_art == Daten.SAMMLER else 0) if i >= Daten.U0 else (i if i < Daten.ERSTES_GEBAEUDE and i != 2 else 0))
 			var knopf := Bauteile.Knopf.new(func() -> void: welt.netz.planen(ding, i), KNOPF, bild)
 			_fenster.inhalt.add_child(knopf)
@@ -1191,7 +1200,7 @@ func _fenster_bauen(netz: Netz, ding: RefCounted, art: int) -> void:
 		_fenster.inhalt.add_child(zeile_r)
 		_fenster_knopf("hin", func() -> void: welt.netz.richtung(ding, ding.a), KNOPF, zeile_r)
 		_fenster_knopf("her", func() -> void: welt.netz.richtung(ding, ding.b), KNOPF, zeile_r)
-	_fenster_knopf("strang", func() -> void: welt.strang_ausbauen(), Color("2f6a6a"))
+	_fenster_knopf("strang", func() -> void: welt.forschen(_staerken(ding)), Color("2f6a6a"))
 	_fenster_knopf("aktion", func() -> void: welt.einsetzen_waehlen() if ding is Netz.Leitung else _aktion_ausfuehren(ding), Color("87466a"))
 	_fenster_knopf("rueck", func() -> void: welt.zurueckstufen())
 	var zeile := HBoxContainer.new()
@@ -1215,27 +1224,25 @@ func _fenster_knopf(name_text: String, aktion: Callable, farbe := KNOPF, eltern:
 	_fenster_knoepfe[name_text] = knopf
 
 
+## Was im Entwicklungszentrum dieses Teil staerker macht: Leitungen, Weichen-Durchsatz oder -1
+func _staerken(ding: RefCounted) -> int:
+	if ding is Netz.Leitung:
+		return 3 if ding.k != Daten.L_SCHUB else -1
+	if ding.art == Daten.WEICHE:
+		return 2
+	return 3 if Daten.nur_verbindung(ding.art) or ding.art == Daten.PRESSE else -1
+
+
 func _strang_zeigen(netz: Netz, ding: RefCounted) -> void:
-	var plan := netz.strang_plan(ding)
+	var i := _staerken(ding)
+	var zentren := netz.zentren(Daten.FORSCHER)
+	var a := netz.angebot(i, zentren[0] if zentren else Netz.Blob.new(), netz.voraus(i)) if i > 0 else {}
 	var knopf: Bauteile.Knopf = _fenster_knoepfe.strang
-	knopf.visible = not plan.is_empty()
-	if plan.is_empty():
+	knopf.visible = not a.is_empty()
+	if a.is_empty():
 		return
-	var linien: int = plan.dran.filter(func(x: RefCounted) -> bool: return x is Netz.Leitung).size()
-	var knoten: int = plan.dran.size() - linien
-	var was: Array[String] = []
-	if linien > 0:
-		was.append("%d %s" % [linien, Daten.t("lines", "Leitungen") if linien > 1 else Daten.t("line", "Leitung")])
-	if knoten > 0:
-		was.append("%d %s" % [knoten, Daten.t("switches", "Weichen") if knoten > 1 else Daten.t("switch", "Weiche")])
-	var unten := _preis(netz, plan.preis)
-	if plan.fehlt:
-		unten = [Daten.t("research first", "erst erforschen")]
-	elif plan.spez:
-		unten = [Daten.t("a switch needs a specialisation", "eine Weiche braucht eine Spezialisierung")]
-	elif not netz.bezahlbar(plan.preis):
-		unten.append(_anstellen())
-	knopf.zeigen([[Daten.t("Whole run to level %d: %s", "Ganzer Strang auf Stufe %d: %s") % [plan.stufe, Daten.t(" and ", " und ").join(was)]], unten])
+	var text := Daten.t("Develop all lines to level %d", "Alle Leitungen auf Stufe %d entwickeln") if i == 3 else Daten.t("Develop switch throughput level %d", "Weichen-Durchsatz Stufe %d entwickeln")
+	knopf.zeigen([[text % a.stufe], _preis(netz, a.preis) if a.ab <= netz.kern.stufe else [Daten.t("needs core level %d", "braucht Kern-Stufe %d") % a.ab]])
 
 
 # Warteschlangen. Ein Klick nimmt den Eintrag heraus.
@@ -1515,6 +1522,11 @@ func _ausbau_zeigen(netz: Netz, ding: RefCounted) -> void:
 	knopf.zeigen([teile])
 
 
+func _zuwachs(liste: Array[float], stufe: int, en: String, de: String, vor_en: String, vor_de: String) -> Array:
+	var text := Daten.zahl(liste[stufe - 2]) + " → " + Daten.zahl(liste[stufe - 1])
+	return [vor_en + text + en, vor_de + text + de]
+
+
 func _forsch_name(i: int, stufe: int) -> String:
 	if i == Daten.FABRIK_PORTS:
 		return Daten.t("+%d factory connections", "+%d Fabrik-Anschlüsse") % (stufe - 1)
@@ -1606,6 +1618,15 @@ func _labor_zeigen(netz: Netz, zentrum: Netz.Blob) -> void:
 			kopf.append({"text": "%d → %d" % [a.stufe - 1, a.stufe], "farbe": GOLD})
 		var teile := _preis(netz, a.preis)
 		var info: Array = Daten.UPS[i - Daten.U0].info if i >= Daten.U0 else (Daten.BAU[i - 3].info if a.stufe == 1 and i >= Daten.ERSTES_GEBAEUDE else [])
+		if i == 3:
+			info = _zuwachs(Daten.L_MENGE, a.stufe, "/s", "/s", "All lines: ", "Alle Leitungen: ")
+			if Daten.L_WEITE[a.stufe - 1] > Daten.L_WEITE[a.stufe - 2]:
+				var weit := _zuwachs(Daten.L_WEITE, a.stufe, " cells", " Felder", ", reach ", ", Reichweite ")
+				info = [info[0] + weit[0], info[1] + weit[1]]
+		elif i == 2:
+			info = _zuwachs(Daten.W_MENGE, a.stufe, "/s", "/s", "All switches: ", "Alle Weichen: ")
+		elif i == Daten.WEICHE + 3:
+			info = _zuwachs(Daten.V_PORTS, a.stufe, "", "", "Connections: ", "Anschlüsse: ")
 		var erklaerung := [] if info.is_empty() else [{"text": Daten.t(info[0], info[1]), "breite": 262}]
 		if zu:
 			teile = [{"text": Daten.t("needs core level %d", "braucht Kern-Stufe %d") % a.ab}]
@@ -1675,6 +1696,7 @@ func _werte_leitung(leitung: Netz.Leitung) -> Array:
 		_fluss(leitung, Daten.L_MENGE[leitung.stufe - 1]),
 		_wert(Daten.t("Capacity", "Durchsatz"), Daten.L_MENGE, leitung.stufe, "/s"),
 		_wert(Daten.t("Speed", "Tempo"), Daten.L_TEMPO, leitung.stufe, Daten.t(" cells/s", " Felder/s")),
+		_wert(Daten.t("Reach", "Reichweite"), Daten.L_WEITE, leitung.stufe, Daten.t(" cells", " Felder")),
 	])
 	return z
 
@@ -1769,7 +1791,6 @@ func _werte_blob(netz: Netz, blob: Netz.Blob) -> Array:
 			var namen := netz.antreiben(blob).map(_blob_name)
 			z.append([Daten.t("Drives", "Treibt an"), ", ".join(namen) if not namen.is_empty() else Daten.t("nobody yet", "noch niemanden")])
 			z.append(_wert(Daten.t("Room for booster lines", "Platz für Schubleitungen"), Daten.W_PORTS, stufe))
-			z.append(_wert(Daten.t("Range", "Reichweite"), Daten.WEITE, stufe, felder, 1.0, netz.weite(blob) - Daten.WEITE[stufe - 1]))
 		Daten.SPEICHER:
 			z.append(_wert(Daten.t("Room added to the core", "Mehr Platz im Kern"), Daten.VOLUMEN, stufe, "", 2.0 if blob.spez == 1 else 1.0))
 			if not blob.verbunden():
@@ -1781,10 +1802,8 @@ func _werte_blob(netz: Netz, blob: Netz.Blob) -> Array:
 			z.append(_wert(Daten.t("Sight", "Sicht"), Daten.T_WEITE, stufe, felder, 1.0, 6.0 if blob.spez == 1 else 0.0))
 		Daten.PORTAL:
 			z.append([Daten.t("Second portal", "Zweites Portal"), Daten.t("linked", "verbunden") if netz.partner(blob) else Daten.t("missing", "fehlt")])
-		Daten.NEBENKERN:
-			z.append(_wert(Daten.t("Value compared to core", "Wert gegenüber dem Kern"), Daten.N_WERT, stufe, "%", 100.0 * veredler))
 		Daten.WEICHE:
-			z.append(_wert(Daten.t("Room for lines", "Platz für Leitungen"), Daten.W_PORTS, stufe))
+			z.append(_wert(Daten.t("Room for lines", "Platz für Leitungen"), Daten.V_PORTS, stufe))
 			var ohne_weg: Array[String] = []
 			for r in Daten.ARTEN:
 				if blob.verbunden() and netz.kennt(r) and blob.w[r] == INF and blob.g[r] == INF:
@@ -1792,12 +1811,9 @@ func _werte_blob(netz: Netz, blob: Netz.Blob) -> Array:
 			if not ohne_weg.is_empty():
 				z.append([Daten.t("No way out for", "Kein Weg für"), ", ".join(ohne_weg)])
 	if Daten.nur_verbindung(blob.art):
-		z.append([Daten.t("Passes on", "Leitet weiter"), Daten.t("as much as its weaker line", "so viel wie die schwächere Leitung")])
-		z.append([Daten.t("Range", "Reichweite"), "%d%s" % [netz.weite(blob), felder]])
-	if blob.art in [Daten.KERN, Daten.WEICHE]:
-		z.append(_wert(Daten.t("Range", "Reichweite"), Daten.WEITE, stufe, felder, 1.0, netz.weite(blob) - Daten.WEITE[stufe - 1]))
-	if blob.art in [Daten.WEICHE, Daten.PORTAL, Daten.OFEN] and blob.basis <= stufe:
-		z.append(_wert(Daten.t("Passes on", "Leitet weiter"), Daten.UMSCHLAG, stufe, "/s", netz.umschlag(blob) / Daten.UMSCHLAG[stufe - 1]))
+		z.append([Daten.t("Passes on", "Leitet weiter"), Daten.t("as much as its lines", "so viel wie ihre Leitungen")])
+	elif blob.art == Daten.PRESSE:
+		z.append([Daten.t("Passes on", "Leitet weiter"), Daten.t("as much as its lines", "so viel wie ihre Leitungen")])
 	if blob.art != Daten.KERN:
 		z.append_array(_stroeme_blob(blob))
 	if Daten.ist_rohr(blob.art):

@@ -3,7 +3,7 @@ extends RefCounted
 ## Je Partie eine Datei: wann welche Kern-Stufe, was gebaut und erforscht wurde, Einnahmen und Engpaesse.
 ## Aus dem Editor gestartet liegen sie im Projekt unter spieldaten/, sonst im Benutzerordner.
 
-const FASSUNG := 4        ## hochzaehlen, wenn sich Preise oder Regeln spuerbar aendern
+const FASSUNG := 5        ## hochzaehlen, wenn sich Preise oder Regeln spuerbar aendern
 const MERKEN := "user://spieldaten.json"
 
 var an := true
