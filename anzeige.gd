@@ -1170,7 +1170,7 @@ func _fenster_bauen(netz: Netz, ding: RefCounted, art: int) -> void:
 		var laeuft := HBoxContainer.new()
 		_fenster.inhalt.add_child(laeuft)
 		_fenster_knopf("projekt", func() -> void: pass, KNOPF, laeuft)
-		_fenster_knopf("projekt_ab", func() -> void: _abgebrochen(welt.netz.forschung_abbrechen(ding)), Color("7a2f3a"), laeuft)
+		_fenster_knopf("projekt_ab", func() -> void: _abgebrochen(welt.tun(func() -> bool: return welt.netz.forschung_abbrechen(ding))), Color("7a2f3a"), laeuft)
 		_fenster_knoepfe.projekt_ab.size_flags_horizontal = Control.SIZE_SHRINK_END
 		_fenster_knoepfe.projekt_ab.zeigen([[Daten.t("Cancel", "Abbrechen")]])
 		_folge_bauen("plan")
@@ -1179,13 +1179,13 @@ func _fenster_bauen(netz: Netz, ding: RefCounted, art: int) -> void:
 		for i in Daten.alle_themen().filter(func(n: int) -> bool: return Daten.ort(n) == art):
 			var bild_art: int = Daten.UPS[i - Daten.U0].a[0] if i >= Daten.U0 else i - 3 if i >= Daten.ERSTES_GEBAEUDE else (Daten.WEICHE if i == 2 else Daten.KNOTEN)
 			var bild := Bauteile.Bild.new(bild_art, (1 if bild_art == Daten.SAMMLER else 0) if i >= Daten.U0 else (i if i < Daten.ERSTES_GEBAEUDE and i != 2 else 0))
-			var knopf := Bauteile.Knopf.new(func() -> void: welt.netz.planen(ding, i), KNOPF, bild)
+			var knopf := Bauteile.Knopf.new(func() -> void: welt.tun(func() -> bool: return welt.netz.planen(ding, i)), KNOPF, bild)
 			_fenster.inhalt.add_child(knopf)
 			_fenster_knoepfe["bereich%d" % i] = knopf
 		_fenster_knoepfe["notiz"] = Bauteile.notiz()
 		_fenster.inhalt.add_child(_fenster_knoepfe.notiz)
 	_fenster_knopf("ausbau", func() -> void: welt.ausbauen(), Color("3f7d58"))
-	_fenster_knopf("abbruch", func() -> void: _abgebrochen(welt.netz.abbrechen(ding)), Color("7a2f3a"))
+	_fenster_knopf("abbruch", func() -> void: _abgebrochen(welt.tun(func() -> bool: return welt.netz.abbrechen(ding))), Color("7a2f3a"))
 	_fenster_knoepfe.abbruch.zeigen([[Daten.t("Cancel upgrade", "Umbau abbrechen")]])
 	_folge_bauen("folge")
 	if netz.spez_waehlbar(ding):
@@ -1198,8 +1198,12 @@ func _fenster_bauen(netz: Netz, ding: RefCounted, art: int) -> void:
 	if ding is Netz.Leitung and ding.k != Daten.L_SCHUB:
 		var zeile_r := HBoxContainer.new()
 		_fenster.inhalt.add_child(zeile_r)
-		_fenster_knopf("hin", func() -> void: welt.netz.richtung(ding, ding.a), KNOPF, zeile_r)
-		_fenster_knopf("her", func() -> void: welt.netz.richtung(ding, ding.b), KNOPF, zeile_r)
+		_fenster_knopf("hin", func() -> void: welt.tun(func() -> bool:
+			welt.netz.richtung(ding, ding.a)
+			return true), KNOPF, zeile_r)
+		_fenster_knopf("her", func() -> void: welt.tun(func() -> bool:
+			welt.netz.richtung(ding, ding.b)
+			return true), KNOPF, zeile_r)
 	_fenster_knopf("strang", func() -> void: welt.forschen(_staerken(ding)), Color("2f6a6a"))
 	_fenster_knopf("aktion", func() -> void: welt.einsetzen_waehlen() if ding is Netz.Leitung else _aktion_ausfuehren(ding), Color("87466a"))
 	_fenster_knopf("rueck", func() -> void: welt.zurueckstufen())
@@ -1275,7 +1279,9 @@ func _folge_zeigen(was: String, ding: RefCounted, namen: Array, grund: String) -
 		knopf.pressed.connect(func() -> void:
 			var liste: Array = ding.get(was)
 			if n < liste.size():
-				liste.remove_at(liste.rfind(liste[n])))
+				welt.tun(func() -> bool:
+					liste.remove_at(liste.rfind(liste[n]))
+					return true))
 		zeile.add_child(knopf)
 
 
@@ -1416,7 +1422,11 @@ func _teilung_bauen(blob: Netz.Blob, r: int) -> void:
 		knopf.button_group = gruppe
 		knopf.button_pressed = blob.anteil == teil
 		knopf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		knopf.pressed.connect(func() -> void: blob.anteil = teil)
+		knopf.pressed.connect(func() -> void:
+			if blob.anteil != teil:
+				welt.tun(func() -> bool:
+					blob.anteil = teil
+					return true))
 		zeile.add_child(knopf)
 		_fenster_knoepfe["teil%d" % roundi(teil * 100.0)] = knopf
 

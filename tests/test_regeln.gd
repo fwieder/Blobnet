@@ -33,6 +33,7 @@ func _init() -> void:
 	_erste_karten()
 	_zurueck()
 	_eine_stufe()
+	_laden_vollstaendig()
 	_plaene_halten()
 	_speichern()
 	print("FEHLER: %d" % fehler)
@@ -551,7 +552,7 @@ func _ecken() -> void:
 	var k := netz.bauen(f, Vector2(7, 1), Daten.KNOTEN, {"vi": netz.zellen(f).find(Vector2(5, 1))})
 	pruefe(k != null and k.leitungen[0].pa == Vector2(5, 1), "Von der Ecke aus")
 	var text: Dictionary = JSON.parse_string(netz.als_text())
-	pruefe(text.leitungen[1][9] > 0.0 and text.leitungen[0].size() == 12, "Enden im Spielstand")
+	pruefe(text.leitungen[1][9] > 0.0 and text.leitungen[0].size() == 13, "Enden im Spielstand")
 	var frei := Netz.new(3, 1)
 	frei.kern.stufe = 9
 	frei.tech.fill(9)
@@ -789,3 +790,34 @@ func _plaene_halten() -> void:
 				pruefe(netz.abzweigen(p) != null, "Plan haelt: Karte %d, %s" % [samen, p.feld])
 			elif p.fehler == "":
 				netz.bauen(von, ziele[mini(i % 4, ziele.size() - 1)])
+
+
+## Nach dem Laden fehlt kein Paket, und ein verschobener Turm laesst keine Sicht zurueck.
+func _laden_vollstaendig() -> void:
+	var netz := Netz.new(5, 0, 0)
+	netz.vorrat.fill(1e5)
+	var nah := netz.vorkommen.keys()
+	nah.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length() < b.length())
+	for feld: Vector2 in nah.slice(0, 4):
+		netz.bauen(netz.kern, feld)
+	netz.vorrat.fill(100.0)
+	netz.schritt(12.0)
+	var zaehle := func(n: Netz) -> int: return n.leitungen.reduce(func(z: int, l: Netz.Leitung) -> int: return z + l.pakete.size(), 0)
+	var neu := Netz.aus_text(netz.als_text())
+	pruefe(zaehle.call(netz) > 0 and zaehle.call(neu) == zaehle.call(netz) and neu.als_text() == netz.als_text(), "Pakete unterwegs geladen: %d" % zaehle.call(netz))
+	var karte := Netz.new(5, 0, 0)
+	karte.vorrat.fill(1e5)
+	karte.tech.fill(5)
+	karte.kern.stufe = 8
+	karte.wege()
+	var turm: Netz.Blob = null
+	for x in range(-5, 6):
+		for y in range(-5, 6):
+			if turm == null:
+				turm = karte.bauen(karte.kern, Vector2(x, y), Daten.TURM)
+	var fehler := "-"
+	for x in range(-5, 6):
+		for y in range(-5, 6):
+			if fehler != "" and turm.feld != Vector2(x, y):
+				fehler = karte.verschieben(turm, Vector2(x, y))
+	pruefe(fehler == "" and karte.sicht.size() == 1 and karte.sicht.has(turm.feld), "Turm nimmt seine Sicht mit")

@@ -34,7 +34,7 @@ h2{margin:0;font-size:19px;font-weight:800}
 .reihe{display:flex;gap:8px}
 #ausbau,#setzja{flex:1;background:#3f7d58;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding-block:8px}
 #ausbau:disabled,#setzja:disabled{background:var(--knopf);opacity:1;color:var(--matt)}
-.preis{display:inline-flex;align-items:center;gap:5px}.preis canvas{width:18px;height:18px}.fehlt{color:var(--rot)}
+.preis{display:inline-flex;align-items:center;gap:5px}.preis img{width:18px;height:18px}img{-webkit-touch-callout:none;-webkit-user-drag:none}.fehlt{color:var(--rot)}
 #hinweis.weiter{pointer-events:auto;cursor:pointer;background:var(--knopf);display:flex;align-items:center;justify-content:center;gap:12px}#hinweis.weiter::after{content:'';flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--gold);border-width:3px 3px 0 0;transform:rotate(45deg)}#hinweis[hidden]{display:none}#hinweis{background:var(--karte);border-radius:14px;padding:10px 14px;text-align:center;font-size:15px;text-wrap:balance}
 #schild{position:fixed;z-index:50;width:auto!important;max-width:none!important;pointer-events:none;background:#e8f0f5;color:#17212b;font-weight:800;font-size:15px;padding:5px 10px;border-radius:8px}#schild[hidden]{display:none}#meldung{text-align:center;font-weight:800;color:var(--rot);text-shadow:0 1px 6px var(--bg);margin:0;transition:opacity .3s;opacity:0}
 #labor,#laborliste{display:grid;gap:6px}
@@ -55,7 +55,7 @@ h2{margin:0;font-size:19px;font-weight:800}
 #bauliste .bild{width:40px;height:40px}#bauliste b{display:block;font-weight:800}#bauliste small{display:block;font-size:14px;color:var(--matt)}
 #bauliste .kosten{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:15px;margin-top:2px}
 #teilung{display:grid;gap:6px}#teilung p{margin:0;font-size:14px;color:var(--matt)}#weiche{display:grid;gap:6px}#weiche div{display:grid;grid-template-columns:24px repeat(var(--n,6),minmax(0,1fr));gap:4px;align-items:center}
-#weiche p{margin:0;font-size:14px;color:var(--matt)}#weiche button{padding:0;min-width:0;display:grid;place-items:center;background:var(--an)}#weiche button[aria-pressed=false]{background:#1c2730}#weiche button[aria-pressed=false] canvas{opacity:.25}
+#weiche p{margin:0;font-size:14px;color:var(--matt)}#weiche button{padding:0;min-width:0;display:grid;place-items:center;background:var(--an)}#weiche button[aria-pressed=false]{background:#1c2730}#weiche button[aria-pressed=false] img{opacity:.25}
 #spez{display:grid;gap:6px}#spez p{margin:0;font-weight:800;color:var(--gold)}#spez div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #spez .drei{grid-template-columns:1fr}#spez button:disabled{opacity:1;background:var(--knopf);color:var(--matt)}#strang{background:#2f6a6a}.folge{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.folge span{font-size:14px;color:var(--gold);font-weight:800}.folge button{min-height:36px;padding:2px 10px;font-size:14px;border-radius:9px}.folge small{width:100%;font-size:14px;color:var(--matt)}#ups{display:grid;gap:6px}#ups p{margin:0;font-weight:800;color:#b8e05a}#ups button{text-align:left;padding:7px 12px;line-height:1.25;background:#34481f}#ups button:not(.alle){flex:1;display:grid;grid-template-columns:auto 1fr;gap:1px 10px}#ups button:not(.alle) small{text-align:right}#ups b{font-weight:800}#ups small{font-size:14px;color:#c3d3a4}#ups i{font-style:normal;color:#8fc7e6}#ups .kosten{grid-column:1/3;display:flex;gap:2px 10px;flex-wrap:wrap;font-size:15px}#ups button:disabled{opacity:1;background:var(--knopf);color:var(--matt)}#ups .gewaehlt button:not(.alle){outline:2px solid var(--gold);outline-offset:-2px}#ups .alle{text-align:center;min-width:62px}#ups .alle small{display:block}#spez button{padding:8px 10px;text-align:left;line-height:1.25;background:#5a4a1c}#spez b{display:block;font-weight:800}#spez small{font-size:14px}
 .kernziel{background:var(--karte);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
@@ -828,6 +828,7 @@ class Netz{
   }
   // zu: 1 = von a nach b gesperrt, 2 = von b nach a gesperrt
   gesperrt(l,von){return(l.zu&(von===l.a?1:2))>0}
+  aendern(f){f();return true}
   richtung(l,von){l.zu^=von===l.a?1:2;this.wege()}
   // Teile, die man in eine bestehende Leitung setzen kann
   schlackeJe(b){return this.land.sauber?0:(giesserei(b)?S_GIESS:S_JE)*(b.spez===3?S_VIEL:1)*(1+.5*b.up[7])}
@@ -1319,13 +1320,14 @@ class Netz{
     const f=this.schiebePruefen(b,x,y);if(f)return f;
     const plan=this.schiebePlan(b,x,y);
     this.zahlen(this.schiebePreis(b));
+    if(b.art===TURM)this.sicht.delete(key(b.x,b.y));
     this.umsetzen(b,x,y);this.umgehaengt(b,plan.dreh,plan.neu);
     if(b.art===TURM)this.spaehen(b);
     this.wege();return'';
   }
   stand(){return{version:24,up:[...this.up],streng:this.streng,schwer:this.schwer,welche:this.welche,lern:this.lern&&{...this.lern},alt:this.alt,reste:[...this.vork.values()].map(v=>Math.ceil(v.rest-1e-6)),tech:[...this.tech],samen:this.samen,zeit:this.zeit,fertig:this.fertig,vorrat:[...this.vorrat],rate:[...this.rate],sicht:[...this.sicht.values()],
     blobs:[...this.blobs.values()].map(b=>[b.x,b.y,b.art,b.stufe,[...b.bezahlt],1,b.projekt&&{...b.projekt},b.bau&&{...b.bau},{spez:b.spez,folge:[...b.folge],plan:[...b.plan],up:[...b.up],teile:b.teile.map(t=>t&&[...t]),halten:b.halten,lager:[...b.lager],hoehle:b.hoehle,dreh:b.dreh,klein:b.klein,thema:b.thema,sch:b.sch,anteil:b.anteil,ein:[...b.ein],press:[...b.press],sperre:[]}]),
-    leitungen:this.leitungen.map(l=>[l.a.x,l.a.y,l.b.x,l.b.y,l.stufe,[...l.bezahlt],l.portal,l.zu,l.k,l.ia,l.ib,[...l.folge]])}}
+    leitungen:this.leitungen.map(l=>[l.a.x,l.a.y,l.b.x,l.b.y,l.stufe,[...l.bezahlt],l.portal,l.zu,l.k,l.ia,l.ib,[...l.folge],l.pakete.map(p=>[p.roh,p.nach===l.b?1:0,p.s])])}}
   static laden(s){
     try{
       if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24].includes(s?.version)&&!(s.version<23&&s.welche>=L_AB))return null;
@@ -1350,7 +1352,7 @@ class Netz{
         if(art===TURM)n.spaehen(b);
         if(b.projekt&&[8,9,11,16,17].includes(b.projekt.i)){n.vorrat=plus(n.vorrat,sechs(b.projekt.preis));b.projekt=null}
       }
-      for(const [ax,ay,bx,by,stufe,bez,portal,zu,art,ia,ib,folge] of s.leitungen){const a=n.blobs.get(key(ax,ay)),b=n.blobs.get(key(bx,by));if(!a||!b)continue;const l=n.neueLeitung(a,b,entf.has(a)?0:ia||0,entf.has(b)?0:ib||0);l.stufe=stufe;l.folge=[...folge||[]];l.zu=zu||0;if(art!==undefined){l.k=art===L_SCHUB?0:art;l.rohr=art===L_ROHR}l.bezahlt=sechs(bez);if(portal){l.portal=true;l.laenge=3}}
+      for(const [ax,ay,bx,by,stufe,bez,portal,zu,art,ia,ib,folge,pakete] of s.leitungen){const a=n.blobs.get(key(ax,ay)),b=n.blobs.get(key(bx,by));if(!a||!b)continue;const l=n.neueLeitung(a,b,entf.has(a)?0:ia||0,entf.has(b)?0:ib||0);l.stufe=stufe;l.folge=[...folge||[]];l.zu=zu||0;if(art!==undefined){l.k=art===L_SCHUB?0:art;l.rohr=art===L_ROHR}l.bezahlt=sechs(bez);if(portal){l.portal=true;l.laenge=3}for(const [roh,hin,weg] of pakete||[])l.pakete.push({roh,von:hin?a:b,nach:hin?b:a,s:weg})}
       if(s.version<19)for(const b of n.blobs.values())if(fabrik(b))b.spez=0;   // Neue Wahl: Fabriken duerfen einmal neu entscheiden
       if(s.version<18)n.entfalten();n.raster=null;
       // Alte Spielstaende: Was schon gebaut ist, gilt als entwickelt.
@@ -1521,7 +1523,12 @@ for(const t of ['pointerup','touchend','click','keydown'])addEventListener(t,ton
 document.addEventListener('visibilitychange',()=>{if(ton)document.hidden?ton.c.suspend().catch(()=>{}):tonAn()});
 
 
-let c=document.getElementById('feld').getContext('2d');
+// Safari auf dem iPhone gibt nur begrenzt Speicher fuer Zeichenflaechen und raeumt sie spaet weg. Ist er voll, liefert getContext null.
+// Deshalb: kleine Bilder nur einmal malen, Flaechen sofort freigeben (Groesse 0) und notfalls ins Leere malen statt abzustuerzen.
+const LEER=new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:LEER,set:()=>true,apply:()=>LEER});
+const stift=k=>k.getContext('2d')||(stempelFrei(),k.getContext('2d'))||LEER;
+const entsorgen=e=>{for(const k of e.querySelectorAll('canvas'))k.width=k.height=0};
+let c=document.getElementById('feld').getContext('2d')||LEER;
 const $=id=>document.getElementById(id),cv=$('feld'),F=64,TAU=Math.PI*2;
 const ruhig=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const HELL='#e8f0f5',ROT='#ff5d6c';
@@ -1580,14 +1587,16 @@ const linienName=k=>k===L_SCHUB?L('Booster line','Schubleitung'):k?L('Slag pipe'
 const blobName=b=>b.art===KERN?L('Core','Kern'):b.hoehle?NAMEN(b.roh)+L(' cavern','-Kaverne'):b.art===SAMMLER?NAMEN(b.roh)+L(' collector','-Sammler'):L(...BAU[b.art].name);
 // ---- Stempel: Was oft vorkommt, wird einmal klein gemalt und danach nur noch kopiert. Das haelt grosse Netze fluessig.
 // Jeder Stempel ist nach Aussehen und Aufloesung abgelegt. halb = halbe Kantenlaenge in Kartenpixeln
-const stempel=new Map();let schaerfe=1,bild_={l:-1e9,r:1e9,o:-1e9,u:1e9},fern=false;
+const STEMPEL_MAX=6e6;   // Bildpunkte, also hoechstens 24 MB
+function stempelFrei(alle=true){for(const [k,s] of stempel)if(alle||!k.endsWith('|'+schaerfe)){stempelPunkte-=s.width*s.height;s.width=s.height=0;stempel.delete(k)}}
+var stempel=new Map(),stempelPunkte=0;let schaerfe=1,bild_={l:-1e9,r:1e9,o:-1e9,u:1e9},fern=false;
 function stempelVon(name,halb,malt){
   const k=name+'|'+schaerfe;let s=stempel.get(k);if(s)return s;
-  if(stempel.size>900)stempel.clear();
+  if(stempelPunkte>STEMPEL_MAX){stempelFrei(false);if(stempelPunkte>STEMPEL_MAX)stempelFrei()}
   s=document.createElement('canvas');s.width=s.height=Math.max(2,Math.ceil(halb*2*schaerfe));s.halb=s.width/2/schaerfe;
-  const g=s.getContext('2d');g.setTransform(schaerfe,0,0,schaerfe,s.width/2,s.height/2);g.lineCap='round';malt(g);stempel.set(k,s);return s;
+  const g=stift(s);if(g===LEER){s.width=s.height=0;return s}g.setTransform(schaerfe,0,0,schaerfe,s.width/2,s.height/2);g.lineCap='round';malt(g);stempel.set(k,s);stempelPunkte+=s.width*s.height;return s;
 }
-const stempeln=(s,x,y,mal=1)=>c.drawImage(s,x-s.halb*mal,y-s.halb*mal,s.halb*2*mal,s.halb*2*mal);
+const stempeln=(s,x,y,mal=1)=>s.width&&c.drawImage(s,x-s.halb*mal,y-s.halb*mal,s.halb*2*mal,s.halb*2*mal);
 const rohStempel=(art,x,y,r,farbe)=>stempeln(stempelVon('r'+art+farbe,18,g=>zeichen(g,art,0,0,10,farbe)),x,y,r/10);
 const zuSehen=(x,y,rand)=>x>bild_.l-rand&&x<bild_.r+rand&&y>bild_.o-rand&&y<bild_.u+rand;
 const linieZuSehen=l=>Math.max(l.pa.x,l.pb.x)*F>bild_.l-40&&Math.min(l.pa.x,l.pb.x)*F<bild_.r+40&&Math.max(l.pa.y,l.pb.y)*F>bild_.o-40&&Math.min(l.pa.y,l.pb.y)*F<bild_.u+40;
@@ -1654,7 +1663,7 @@ function schmuck(b,x,y,r,f,t){
 const nebel=document.createElement('canvas'),NG=RADIUS+2,NP=7;nebel.width=nebel.height=NG*2*NP;let nebelFuer='';
 function nebelMalen(){
   const sig=netz.samen+'/'+netz.sicht.size+'/'+(netz.sichtNeu||0);if(sig===nebelFuer)return;nebelFuer=sig;
-  const g=nebel.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.clearRect(0,0,nebel.width,nebel.height);
+  const g=stift(nebel);g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.clearRect(0,0,nebel.width,nebel.height);
   g.setTransform(NP,0,0,NP,NG*NP,NG*NP);g.fillStyle='#22303c';kreis(g,0,0,RADIUS+.6);
   g.globalCompositeOperation='source-atop';
   for(let i=0;i<150;i++){const w=i*2.4,d=SICHT+(i*7.3)%(RADIUS-SICHT+1);g.fillStyle=i%2?'rgba(70,92,108,.12)':'rgba(18,27,35,.12)';kreis(g,Math.cos(w)*d,Math.sin(w)*d,2+i%4)}
@@ -2037,7 +2046,12 @@ else if(k==='escape')auswahl=quelle=zug=bauplatz=modus=null;
 // ---------- Anzeige ----------
 let meldeUhr=0;
 function melden(t,farbe='var(--rot)',ms=2200){if(farbe==='var(--rot)')geraeusch('fehler');const m=$('meldung');m.textContent=t;m.style.color=farbe;m.style.opacity=1;clearTimeout(meldeUhr);meldeUhr=setTimeout(()=>m.style.opacity=0,ms)}
-function bildchen(art){const k=document.createElement('canvas');k.width=k.height=54;k.style.width=k.style.height='18px';const g=k.getContext('2d');g.scale(3,3);zeichen(g,art,9,9,6.5,FARBEN[art]);k.setAttribute('role','img');k.setAttribute('aria-label',NAMEN(art));k.dataset.roh=art;return k}
+// Rohstoffzeichen im Text: je Rohstoff einmal gemalt, danach nur noch dasselbe Bild
+const bildQuelle=[];
+function bildchen(art){
+  if(!bildQuelle[art]){const k=document.createElement('canvas');k.width=k.height=54;const g=stift(k);g.scale(3,3);zeichen(g,art,9,9,6.5,FARBEN[art]);if(g!==LEER)bildQuelle[art]=k.toDataURL();k.width=k.height=0}
+  const b=document.createElement('img');if(bildQuelle[art])b.src=bildQuelle[art];b.draggable=false;b.width=b.height=18;b.alt=NAMEN(art);b.dataset.roh=art;return b;
+}
 // Namensschild am Mauszeiger: ueber jedem Rohstoffzeichen und ueber Vorkommen auf der Karte, ohne Wartezeit
 const schild=document.createElement('div');schild.id='schild';schild.hidden=true;$('meldung').parentElement.append(schild);
 addEventListener('pointermove',e=>{
@@ -2119,7 +2133,7 @@ function preisTeile(preis,neutral){return preis.map((k,i)=>{if(!k)return null;co
 const zuKlein=()=>L('core too small','Kern zu klein');
 // Rundes Bild: Gebaeude, oder Zeichen fuer die uebrigen Forschungsbereiche
 function malBild(k,art,i=0){
-  k.className='bild';k.width=k.height=120;const g=k.getContext('2d');g.scale(3,3);
+  k.className='bild';k.width=k.height=120;const g=stift(k);g.scale(3,3);
   if(i===3||i===5){g.lineCap='round';g.strokeStyle='#6fa5bb';g.lineWidth=i===3?11:5;g.beginPath();g.moveTo(8,32);g.lineTo(32,8);g.stroke();if(i===5){g.lineWidth=4;g.strokeStyle='#e8f0f5';for(const [x,y,s] of [[6,34,1],[34,6,-1]]){g.beginPath();g.moveTo(x,y-9*s);g.lineTo(x,y);g.lineTo(x+9*s,y);g.stroke()}}return}
   const f=i===1?FARBEN[0]:art===KERN?'#ffd65c':BAU[art].farbe;
   if(!i&&art in FORM){   // Kleine Form
@@ -2140,7 +2154,7 @@ const laborReiter=reiterBauen($('laborreiter')),bauReiter=reiterBauen($('baureit
 const forschName=(i,st)=>i===6?L(`+${st-1} factory connections`,`+${st-1} Fabrik-Anschlüsse`):BEREICHE(i);
 const laborZeilen=[...FORSCH,...UPS.map((_,u)=>U0+u).filter(i=>UPS[i-U0].a.length)].map(i=>{
   const k=document.createElement('button'),bild=document.createElement('canvas'),a=document.createElement('b'),st=document.createElement('em'),b=document.createElement('span');
-  if(i>=U0){const a=UPS[i-U0].a[0];malBild(bild,a,a===SAMMLER?1:0);const g=bild.getContext('2d');g.strokeStyle='#0e131a';for(const [w,f] of [[8,'#0e131a'],[4,'#b8e05a']]){g.lineCap='round';g.lineWidth=w;g.strokeStyle=f;g.beginPath();g.moveTo(32,26);g.lineTo(32,38);g.moveTo(26,32);g.lineTo(38,32);g.stroke()}}else malBild(bild,i>6?i-3:i===2?WEICHE:KNOTEN,i<7&&i!==2?i:0);b.className='kosten';k.append(bild,a,st,b);$('laborliste').append(k);
+  if(i>=U0){const a=UPS[i-U0].a[0];malBild(bild,a,a===SAMMLER?1:0);const g=stift(bild);g.strokeStyle='#0e131a';for(const [w,f] of [[8,'#0e131a'],[4,'#b8e05a']]){g.lineCap='round';g.lineWidth=w;g.strokeStyle=f;g.beginPath();g.moveTo(32,26);g.lineTo(32,38);g.moveTo(26,32);g.lineTo(38,32);g.stroke()}}else malBild(bild,i>6?i-3:i===2?WEICHE:KNOTEN,i<7&&i!==2?i:0);b.className='kosten';k.append(bild,a,st,b);$('laborliste').append(k);
   k.onclick=()=>{if((auswahl?.art===LABOR||auswahl?.art===FORSCHER)&&netz.planen(auswahl,i))sichern()};
   return{i,g:gruppe(i),k,a,st,b,sig:''};
 });
@@ -2163,7 +2177,7 @@ const folgeSig={};
 function folgeZeigen(id,liste,name,grund){
   const el=$(id);el.hidden=!liste.length;const namen=liste.map((x,n)=>name(x,liste.slice(0,n).filter(y=>y===x).length)),sig=JSON.stringify([sprache,namen,grund]);if(folgeSig[id]===sig)return;folgeSig[id]=sig;
   el.replaceChildren(bauteil('span',L('Queue','Danach')),...namen.map((t,n)=>{const k=bauteil('button',(n+1)+'. '+t+' ×');k.setAttribute('aria-label',L('Remove from the queue: ','Aus der Warteschlange nehmen: ')+t);k.onclick=()=>{
-    const l=auswahl?.[id];if(!l||l[n]===undefined)return;l.splice(l.lastIndexOf(l[n]),1);sichern()};return k}),...(grund?[bauteil('small',grund)]:[]));
+    const l=auswahl?.[id];if(!l||l[n]===undefined)return;netz.aendern(()=>l.splice(l.lastIndexOf(l[n]),1));sichern()};return k}),...(grund?[bauteil('small',grund)]:[]));
 }
 const wartetText=k=>k?netz.passt(k)?L('Starts as soon as there are enough resources.','Geht los, sobald genug Rohstoffe da sind.'):L('Waits until the core has room for it.','Wartet, bis der Kern Platz dafür hat.'):'';
 function planZeigen(z){
@@ -2235,7 +2249,7 @@ function bauenZeigen(){
 }
 // ---- Aufteilung zwischen Fabriken und Kern ----
 const TEILE=[1,.75,.5,.25,0];
-for(const t of TEILE){const k=document.createElement('button');k.textContent=t*100+'%';k.onclick=()=>{if(auswahl&&!auswahl.leitung){auswahl.anteil=t;sichern()}};$('teilung').lastElementChild.append(k)}
+for(const t of TEILE){const k=document.createElement('button');k.textContent=t*100+'%';k.onclick=()=>{if(auswahl&&!auswahl.leitung){const b=auswahl;if(b.anteil!==t)netz.aendern(()=>{b.anteil=t});sichern()}};$('teilung').lastElementChild.append(k)}
 function teilungZeigen(d){
   const r=d.leitung?-1:d.art===SAMMLER&&!d.hoehle?d.roh:fabrik(d)?rezept(d)[2]:-1;
   $('teilung').hidden=r<0||!netz.streng||d.g[r]===Infinity&&d.anteil===1;if($('teilung').hidden)return;
@@ -2431,7 +2445,7 @@ function kontoPruefen(d){
   const k=eintrag(konto,konto.aktiv);
   if(netz.kern.stufe>=MAX&&!k.fertig){
     k.fertig=true;k.zeit=netz.zeit;geraeusch('ziel');const n=KARTEN[konto.aktiv+1];
-    melden(L(`${KARTEN[konto.aktiv].name[0]} is done!`,`${KARTEN[konto.aktiv].name[1]} ist geschafft!`)+(n?' '+L(`New map: ${n.name[0]}`,`Neue Karte: ${n.name[1]}`):''),'var(--gold)',9000);
+    melden(L(`${landVon(konto.aktiv).name[0]} is done!`,`${landVon(konto.aktiv).name[1]} ist geschafft!`)+(n?' '+L(`New map: ${n.name[0]}`,`Neue Karte: ${n.name[1]}`):''),'var(--gold)',9000);
     sichern();fensterKarten();
   }
 }
@@ -2571,10 +2585,12 @@ function fensterDaten(){
   knopf(L('Copy my game data','Meine Spieldaten kopieren'),async e=>{const k=e.target,t=JSON.stringify(Object.values(laeufe));let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{const f=document.createElement('textarea');f.value=t;document.body.append(f);f.select();try{ok=document.execCommand('copy')}catch{}f.remove()}k.textContent=ok?L('Copied','Kopiert'):L('Copying does not work here','Kopieren geht hier nicht')});
   $('wahl').replaceChildren(...z);$('nein').textContent=L('Back','Zurück');zurueckZu=()=>{$('abfrage').hidden=true;if(!titel)menueAuf()};$('nein').hidden=false;$('abfrage').hidden=false;
 }
-// ---- Rueckgaengig: Vor jeder Aenderung am Netz wird der Stand gemerkt, 10 Sekunden lang kann man zurueck. ----
-const UNDO=['abzweigen','anbauen','anbauWeg','bauen','einsetzen','umbauen','abreissen','verschieben','drehen','zurueckstufen','ausbauen','spezialisieren','bauKette'];
+// ---- Rueckgaengig: Vor jeder Aenderung wird der Stand gemerkt, 10 Sekunden lang kann man zurueck.
+// Auch Forschung, Warteschlangen und Richtungen zaehlen, damit nie mehr als der letzte Schritt verloren geht. ----
+const UNDO=['abzweigen','anbauen','anbauWeg','bauen','einsetzen','umbauen','abreissen','verschieben','drehen','zurueckstufen','ausbauen','spezialisieren','bauKette','planen','einreihen','upEinreihen','upKaufen','abbrechen','forschungAbbrechen','richtung','aendern'];
 function merkenAn(n){
   let tief=0;rueckgaengig=null;
+  n.folgen=()=>{tief++;try{Netz.prototype.folgen.call(n)}finally{tief--}};   // Was die Warteschlange selbst startet, ist kein eigener Schritt
   for(const f of UNDO)n[f]=(...a)=>{
     if(tief)return Netz.prototype[f].apply(n,a);
     const s=JSON.stringify(n.stand());tief++;let r;try{r=Netz.prototype[f].apply(n,a)}finally{tief--}
@@ -2589,7 +2605,7 @@ $('undo').onclick=()=>{
 // ---------- Anleitung ----------
 // Kleine Bilder aus denselben Bausteinen wie das Spiel. b = Blob, l = Leitung in Bildkoordinaten (96 x 72).
 function schrittBild(malen){
-  const k=document.createElement('canvas');k.width=288;k.height=216;const g=k.getContext('2d');g.scale(3,3);g.lineCap='round';
+  const k=document.createElement('canvas');k.width=288;k.height=216;const g=stift(k);g.scale(3,3);g.lineCap='round';
   const l=(x1,y1,x2,y2,f='#4d7284',strich)=>{g.strokeStyle=f;g.lineWidth=strich?2.5:6;g.setLineDash(strich?[5,5]:[]);g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([])};
   const b=(x,y,r,f,art,roh)=>{g.fillStyle=mix(f,'#000000',.35);kreis(g,x,y,r);g.fillStyle=f;kreis(g,x-.5,y-1,r*.82);if(roh>=0)zeichen(g,roh,x,y,r*.34,mix(f,'#000000',.6));else if(art)symbol(g,art,x,y,r,mix(f,'#000000',.62));g.fillStyle='rgba(255,255,255,.45)';kreis(g,x-r*.35,y-r*.38,r*.15)};
   malen(g,l,b);return k;
@@ -2610,6 +2626,7 @@ const SCHRITTE=[
 ];
 let nachAnleitung=null;
 function anleitungFuellen(){
+  entsorgen($('anleitung'));
   $('schritte').replaceChildren(...SCHRITTE.map(([bild,t,x])=>{const li=document.createElement('li'),d=document.createElement('div'),b=document.createElement('b'),p=document.createElement('span');b.textContent=L(...t);p.textContent=L(...x);d.append(b,p);li.append(schrittBild(bild),d);return li}));
   const lex=anlSeite===1;$('schritte').hidden=lex;$('lexikon').hidden=!lex;
   text($('anltitel'),lex?L('All parts','Alle Bauteile'):L('How to play','So geht’s'));
@@ -2625,7 +2642,7 @@ let anlSeite=0,anlArt=null;
 // seite 1 = Bauteile; art = Eintrag, zu dem gleich geblaettert wird
 function anleitung(danach=null,seite=0,art=null){nachAnleitung=danach;anlSeite=seite;anlArt=art;anleitungFuellen();$('anleitung').hidden=false;$('schritte').scrollTop=$('lexikon').scrollTop=0;
   const h=$('lexikon').querySelector('.hier');if(h)$('lexikon').scrollTop=h.offsetTop-$('lexikon').offsetTop-4;$('anlfertig').focus({preventScroll:true})}
-$('anlfertig').onclick=()=>{$('anleitung').hidden=true;try{localStorage.setItem('blobnetz-anleitung','1')}catch{}const d=nachAnleitung;nachAnleitung=null;d?.()};
+$('anlfertig').onclick=()=>{$('anleitung').hidden=true;entsorgen($('anleitung'));try{localStorage.setItem('blobnetz-anleitung','1')}catch{}const d=nachAnleitung;nachAnleitung=null;d?.()};
 $('starthilfe').onclick=()=>anleitung();
 $('wasist').onclick=()=>{if(auswahl)anleitung(null,1,auswahl.leitung?-1:auswahl.art)};
 
@@ -2634,7 +2651,7 @@ function spracheZeigen(){
   for(const el of document.querySelectorAll('[data-en]'))el.textContent=el.dataset[sprache];
   text($('sprache'),L('Deutsch','English'));text($('startsprache'),L('Deutsch','English'));spezSig='';startZeigen();datenZeigen();if(!$('pausemenue').hidden)pauseText();if(!$('abfrage').hidden&&kartenOffen)wahlZeigen();
   $('bauzu').setAttribute('aria-label',L('Close','Schließen'));$('zu').setAttribute('aria-label',L('Close','Schließen'));$('pause').setAttribute('aria-label',L('Pause and menu','Pause und Menü'));$('wasist').setAttribute('aria-label',L('What is this?','Was ist das?'));cv.setAttribute('aria-label',L('Game board','Spielfeld'));
-  document.querySelectorAll('#vorrat canvas').forEach((k,i)=>{k.setAttribute('aria-label',NAMEN(i));k.parentElement.dataset.roh=i});
+  document.querySelectorAll('#vorrat img').forEach((k,i)=>{k.alt=NAMEN(i);k.parentElement.dataset.roh=i});
   if(!$('anleitung').hidden)anleitungFuellen();
   $('meldung').style.opacity=0;letztesFenster='';zielSig.clear();for(const o of laborZeilen)o.sig='';
 }
@@ -2685,7 +2702,7 @@ function groesse(){
   W=cv.clientWidth||innerWidth;H=cv.clientHeight||innerHeight;const d=Math.min(devicePixelRatio||1,2);
   cv.width=Math.round(W*d);cv.height=Math.round(H*d);if(titel&&echtesNetz)titelbild();
 }
-let letzte=0,anzeigeUhr=0,gezeigt=[],sicherUhr=0,pulsBlob=null;
+let malFehler=0,letzte=0,anzeigeUhr=0,gezeigt=[],sicherUhr=0,pulsBlob=null;
 function bild(t){
   requestAnimationFrame(bild);
   const d=Math.min((t-letzte)/1000,.1);letzte=t;if(!(d>0))return;
@@ -2700,7 +2717,8 @@ function bild(t){
     if(zug.x<r)kam.x-=v;if(zug.x>W-r)kam.x+=v;if(zug.y<r+70)kam.y-=v;if(zug.y>H-r)kam.y+=v;grenze();
   }
   if((sicherUhr+=d)>5){sicherUhr=0;sichern()}
-  musikWeiter();malen();
+  // Ein Fehler beim Malen darf nie die Menues mitnehmen: Speicher freigeben und beim naechsten Bild neu versuchen
+  try{musikWeiter();if(c===LEER){stempelFrei();c=cv.getContext('2d')||LEER}malen()}catch(f){stempelFrei();if(!malFehler++)console.error(f)}
   // Texte und Knoepfe reichen achtmal je Sekunde, ausser es wurde gerade etwas anderes ausgewaehlt
   if(!titel&&((anzeigeUhr+=d)>.12||gezeigt[0]!==auswahl||gezeigt[1]!==bauplatz||gezeigt[2]!==modus)){anzeigeUhr=0;gezeigt=[auswahl,bauplatz,modus];anzeigen()}
 }
@@ -2711,7 +2729,9 @@ function start(daten){
   new ResizeObserver(groesse).observe(cv);
   requestAnimationFrame(bild);
 }
-addEventListener('pagehide',()=>netz&&sichern());
+// Beim Schliessen alles freigeben, sonst fehlt der Speicher nach dem naechsten Start. Nach einer Pause koennen die Flaechen leer sein: neu malen.
+addEventListener('pagehide',e=>{if(netz)sichern();stempelFrei();if(!e.persisted){entsorgen(document);nebel.width=nebel.height=0}});
+document.addEventListener('visibilitychange',()=>{stempelFrei();nebelFuer=''});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&netz)sichern()});
 window.claude?.hot?.snapshot?.(()=>titel?{}:{netz:netz.stand(),kam:{...kam}});
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});

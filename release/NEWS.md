@@ -4,6 +4,13 @@ A calm network-building game in English and German. Test version, work in progre
 **Android:** open the same link in Chrome and install it from the menu.
 **Computer:** download the file for your system below, unpack it and read `HOW_TO_PLAY.txt`.
 
+### New in 0.2.1
+
+- Fixed: on iPhones the game could freeze after a while, and the menus were missing after the next start. It ran out of memory for its pictures. Saved games were not affected.
+- Undo only takes back the last step. Research, queues and line directions chosen after building stay.
+- A watchtower takes its sight along when you move it.
+- Packets on the lines are kept when a game is loaded.
+
 ### New in 0.2
 
 - **All lines share one level.** A development center, now available from the start, makes all of them stronger, faster and longer at once.
@@ -20,6 +27,13 @@ Ein ruhiges Aufbauspiel um Netzwerke, auf Englisch und Deutsch. Testversion, noc
 **iPhone und iPad:** **https://fwieder.github.io/Blobnet/** in Safari öffnen, auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet es wie eine App und läuft auch offline.
 **Android:** denselben Link in Chrome öffnen und über das Menü installieren.
 **Computer:** unten die Datei für dein System herunterladen, entpacken und `HOW_TO_PLAY.txt` lesen.
+
+### Neu in 0.2.1
+
+- Behoben: Auf dem iPhone konnte das Spiel nach einer Weile einfrieren, und beim nächsten Start fehlten die Menüs. Ihm ging der Speicher für seine Bilder aus. Spielstände waren nicht betroffen.
+- „Rückgängig“ nimmt nur noch den letzten Schritt zurück. Forschung, Warteschlangen und Leitungsrichtungen, die du nach dem Bauen gewählt hast, bleiben.
+- Ein Spähturm nimmt beim Verschieben seine Sicht mit.
+- Pakete auf den Leitungen bleiben beim Laden erhalten.
 
 ### Neu in 0.2
 

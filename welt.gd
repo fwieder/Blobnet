@@ -198,7 +198,8 @@ func _karte_fertig(k: Dictionary) -> void:
 	k.zeit = netz.zeit
 
 
-# --- Rueckgaengig: Vor jeder Aenderung am Netz wird der Stand gemerkt, 10 Sekunden lang kann man zurueck. ---
+# --- Rueckgaengig: Vor jeder Aenderung wird der Stand gemerkt, 10 Sekunden lang kann man zurueck.
+# Auch Forschung, Warteschlangen und Richtungen laufen ueber tun(), damit nie mehr als der letzte Schritt verloren geht. ---
 
 func tun(aktion: Callable, ton := "teil") -> Variant:
 	var stand := netz.als_text()

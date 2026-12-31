@@ -2181,6 +2181,8 @@ func verschieben(blob: Blob, feld: Vector2) -> String:
 		return fehler
 	var plan := schiebe_plan(blob, feld)
 	_zahlen(schiebe_preis(blob))
+	if blob.art == Daten.TURM:
+		sicht.erase(blob.feld)   # Ein Turm nimmt seine Sicht mit
 	_umsetzen(blob, feld)
 	_umgehaengt(blob, plan.dreh, plan.neu)
 	if blob.art == Daten.TURM:
@@ -3030,7 +3032,8 @@ func als_text() -> String:
 			"sperre": sperren})
 	var leitung_liste := []
 	for l in leitungen:
-		leitung_liste.append([l.a.feld.x, l.a.feld.y, l.b.feld.x, l.b.feld.y, l.stufe, l.bezahlt, l.portal, l.zu, l.k, l.ia, l.ib, l.folge])
+		leitung_liste.append([l.a.feld.x, l.a.feld.y, l.b.feld.x, l.b.feld.y, l.stufe, l.bezahlt, l.portal, l.zu, l.k, l.ia, l.ib, l.folge,
+			l.pakete.map(func(p: Paket) -> Array: return [p.inhalt, int(p.nach == l.b), p.s])])
 	return JSON.stringify({"version": 17, "up": up, "samen": samen, "schwer": schwer, "welche": welche, "lern": lern, "zeit": zeit, "vorrat": vorrat,
 		"rate": rate, "tech": tech, "reste": reste,
 		"sicht": turm_liste, "blobs": blob_liste, "leitungen": leitung_liste})
@@ -3177,6 +3180,14 @@ static func aus_text(text: String) -> Netz:
 		if l[6]:
 			leitung.portal = true
 			leitung.laenge = 3.0
+		if l.size() > 12:   # Pakete, die gerade unterwegs waren
+			for p: Array in l[12]:
+				var paket := Paket.new()
+				paket.inhalt = int(p[0])
+				paket.von = leitung.a if int(p[1]) == 1 else leitung.b
+				paket.nach = leitung.b if int(p[1]) == 1 else leitung.a
+				paket.s = p[2]
+				leitung.pakete.append(paket)
 	netz.fertig = netz.kern.stufe >= Daten.MAX
 	if daten.version < 12.0:   # Neue Wahl: Fabriken duerfen einmal neu entscheiden
 		for blob: Blob in netz.blobs.values():
