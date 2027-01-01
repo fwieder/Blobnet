@@ -4,6 +4,10 @@ A calm network-building game in English and German. Test version, work in progre
 **Android:** open the same link in Chrome and install it from the menu.
 **Computer:** download the file for your system below, unpack it and read `HOW_TO_PLAY.txt`.
 
+### New in 0.3.1
+
+- **Burn stock from the core:** choose a burner and resources in the core. The burner then takes them straight out of the store until nothing, 50% or 90% of the core’s room is left. It warms your projects as usual, and nothing stays full for good.
+
 ### New in 0.3
 
 - **The world, a new extra map.** One large map of solid rock. At first you only see a small cavity around the core, and you dig your way out from there.
@@ -36,6 +40,10 @@ Ein ruhiges Aufbauspiel um Netzwerke, auf Englisch und Deutsch. Testversion, noc
 **iPhone und iPad:** **https://fwieder.github.io/Blobnet/** in Safari öffnen, auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet es wie eine App und läuft auch offline.
 **Android:** denselben Link in Chrome öffnen und über das Menü installieren.
 **Computer:** unten die Datei für dein System herunterladen, entpacken und `HOW_TO_PLAY.txt` lesen.
+
+### Neu in 0.3.1
+
+- **Vorräte aus dem Kern verbrennen:** Wähle im Kern einen Verbrenner und Rohstoffe aus. Er nimmt sie dann direkt aus dem Lager, bis nichts, 50 % oder 90 % des Platzes übrig sind. Das wärmt wie gewohnt deine Projekte, und nichts bleibt dauerhaft voll.
 
 ### Neu in 0.3
 

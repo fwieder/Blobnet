@@ -1187,7 +1187,7 @@ func _fenster_zeigen(netz: Netz, ding: RefCounted) -> void:
 	var art: int = -1 if gerade_leitung else ding.art
 	var nachbarn: int = 0 if gerade_leitung else ding.leitungen.size()
 	var stand := str(ding.get_instance_id(), art, ding.spez, netz.spez_waehlbar(ding), ding is Netz.Blob and ding.hoehle, ding.stufe, netz.kern.stufe >= Daten.S_KERN, netz.frei(Daten.OFEN), Daten.sprache,
-		_up_reihen(netz, ding), _teilbar(netz, ding) if not gerade_leitung else -1, nachbarn if art == Daten.WEICHE else 0, _bekannte(netz).size() if art == Daten.WEICHE else 0)
+		_ab_stand(netz, ding), _up_reihen(netz, ding), _teilbar(netz, ding) if not gerade_leitung else -1, nachbarn if art == Daten.WEICHE else 0, _bekannte(netz).size() if art == Daten.WEICHE else 0)
 	if stand != _fenster_stand:
 		_fenster_stand = stand
 		_fenster_bauen(netz, ding, art)
@@ -1235,6 +1235,8 @@ func _fenster_bauen(netz: Netz, ding: RefCounted, art: int) -> void:
 	_fenster_knopf("abbruch", func() -> void: _abgebrochen(welt.tun(func() -> bool: return welt.netz.abbrechen(ding))), Color("7a2f3a"))
 	_fenster_knoepfe.abbruch.zeigen([[Daten.t("Cancel upgrade", "Umbau abbrechen")]])
 	_folge_bauen("folge")
+	if _ab_stand(netz, ding):
+		_ab_bauen(netz, ding)
 	if netz.spez_waehlbar(ding):
 		_spez_bauen(ding)
 	_ups_bauen(ding, _up_reihen(netz, ding))
@@ -1444,6 +1446,82 @@ func _spez_bauen(blob: Netz.Blob) -> void:
 		var knopf := Bauteile.Knopf.new(func() -> void: welt.tun(func() -> bool: return welt.netz.spezialisieren(blob, i + 1)), Color("5a4a1c"))
 		knopf.zeigen([[Daten.t(o[0], o[1])], [{"text": Daten.t(o[2], o[3]), "farbe": HELL, "breite": 310}]], false)
 		_fenster.inhalt.add_child(knopf)
+
+
+## Vorraete verbrennen: im Fenster des Kerns und jedes Verbrenners. Leer, wenn es hier nichts zu waehlen gibt
+func _ab_stand(netz: Netz, ding: RefCounted) -> Array:
+	if not ding is Netz.Blob or not (ding.art == Daten.BRENNER or (ding == netz.kern and (netz.frei(Daten.BRENNER) or netz.brenner()))):
+		return []
+	return [netz.ab_brenner, netz.ab_roh, netz.ab_rest, _bekannte(netz), netz.fassungsvermoegen(), netz.brenner().map(func(b: Netz.Blob) -> Array: return [b.feld, b.stufe, b.spez, b.verbunden(), b.bau.is_empty()])]
+
+
+func _ab_bauen(netz: Netz, ding: Netz.Blob) -> void:
+	_fenster.inhalt.add_child(Bauteile.text_label(Daten.t("Burn the core’s stock", "Vorräte aus dem Kern verbrennen"), 17, GOLD))
+	var alle := netz.brenner()
+	var notiz := Bauteile.notiz()
+	if alle.is_empty():
+		notiz.text = Daten.t("Build a burner and connect it to the network. Then you choose here what it takes from the core.", "Bau einen Verbrenner und verbinde ihn mit dem Netz. Dann wählst du hier, was er dem Kern abnimmt.")
+		_fenster.inhalt.add_child(notiz)
+		return
+	var wer := ding
+	if ding == netz.kern:
+		wer = netz.ab_brenner
+		if wer == null:
+			wer = alle.reduce(func(a: Netz.Blob, b: Netz.Blob) -> Netz.Blob: return b if b.weg < a.weg else a)
+		if alle.size() > 1:
+			var wahl := _ab_zeile()
+			for i in alle.size():
+				var b := alle[i]
+				_ab_schalter("ab_wer%d" % i, Daten.t("Burner %d", "Verbrenner %d") % (i + 1), b == wer, wahl, func(n: Netz) -> bool: return n.ab_waehlen(b))
+	var meiner := netz.ab_brenner == wer
+	var an := meiner and not netz.ab_roh.is_empty()
+	var rohe := _ab_zeile()
+	for r in _bekannte(netz):
+		if r >= Daten.SCHLACKE:
+			continue
+		var knopf := _ab_schalter("ab_roh%d" % r, "", meiner and netz.ab_roh.has(r), rohe, func(n: Netz) -> bool: return n.ab_waehlen(wer, r))
+		knopf.tooltip_text = Daten.roh(r)
+		knopf.custom_minimum_size = Vector2(38, 38)
+		knopf.draw.connect(func() -> void: Formen.rohstoff(knopf, r, knopf.size / 2.0, 8.0, Daten.FARBEN[r]))
+	if an:
+		var reste := _ab_zeile()
+		for x in Daten.AB_REST:
+			_ab_schalter("ab_rest%d" % roundi(x * 100.0), Daten.t("Keep %d%%", "%d %% behalten") % roundi(x * 100.0) if x > 0.0 else Daten.t("Burn it all", "Alles weg"), netz.ab_rest == x, reste, func(n: Netz) -> bool:
+				n.ab_rest = x
+				return true)
+	if not wer.verbunden():
+		notiz.text = Daten.t("This burner is not connected to the core.", "Dieser Verbrenner ist nicht mit dem Kern verbunden.")
+	elif not wer.bau.is_empty():
+		notiz.text = Daten.t("Paused while the burner is being upgraded.", "Macht Pause, solange der Verbrenner umgebaut wird.")
+	elif an:
+		notiz.text = Daten.t("Up to %s/s of each", "Bis zu %s/s je Rohstoff") % Daten.zahl(snappedf(netz.ab_tempo(wer), 0.1))
+	elif netz.ab_brenner != null and not meiner and not netz.ab_roh.is_empty():
+		notiz.text = Daten.t("Another burner is doing this now. Click a resource to hand it over to this one.", "Gerade macht das ein anderer Verbrenner. Klick einen Rohstoff an, dann übernimmt dieser.")
+	else:
+		notiz.text = Daten.t("Click what it should take from the core.", "Klick an, was er dem Kern abnehmen soll.")
+	_fenster.inhalt.add_child(notiz)
+
+
+func _ab_zeile() -> HBoxContainer:
+	var zeile := HBoxContainer.new()
+	zeile.add_theme_constant_override("separation", 4)
+	_fenster.inhalt.add_child(zeile)
+	return zeile
+
+
+func _ab_schalter(name_text: String, text: String, an: bool, zeile: Control, tut: Callable) -> Button:
+	var knopf := Button.new()
+	knopf.text = text
+	knopf.focus_mode = Control.FOCUS_NONE
+	knopf.toggle_mode = true
+	knopf.button_pressed = an
+	knopf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	knopf.pressed.connect(func() -> void:
+		knopf.set_pressed_no_signal(an)   # Das Fenster baut sich gleich neu auf
+		welt.tun(func() -> bool: return tut.call(welt.netz)))
+	zeile.add_child(knopf)
+	_fenster_knoepfe[name_text] = knopf
+	return knopf
 
 
 ## Eine Zeile je Leitung, ein Schalter je Rohstoff

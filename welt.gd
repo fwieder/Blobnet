@@ -1228,6 +1228,8 @@ func _felsen_malen() -> void:
 # --- Netz -----------------------------------------------------------------
 
 func _netz_malen() -> void:
+	if auswahl == netz.kern and netz.ab_brenner and not titel:   # Wer gerade Vorraete verbrennt
+		_oben.draw_arc(netz.ab_brenner.feld * FELD, 38.0 + 1.5 * sin(_uhr * 4.0), 0, TAU, 40, Color("ff9a4d"), 3.0, true)
 	if netz.welt() and not titel:
 		_graben_malen()
 	var zu_sehen := netz.leitungen.filter(func(l: Netz.Leitung) -> bool:

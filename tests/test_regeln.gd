@@ -36,6 +36,7 @@ func _init() -> void:
 	_laden_vollstaendig()
 	_plaene_halten()
 	_welt()
+	_vorraete_verbrennen()
 	_speichern()
 	print("FEHLER: %d" % fehler)
 	quit(1 if fehler else 0)
@@ -849,3 +850,32 @@ func _welt() -> void:
 	var konto := preload("res://konto.gd").new()
 	konto.runden[0][Daten.W_NR].fertig = true
 	pruefe(konto.geschafft(0) == 0 and konto.eintrag(Daten.W_NR, 2).fertig and konto.frei(Daten.W_NR, 0), "Die Welt zählt nicht zu den Runden")
+
+
+## Ein Verbrenner nimmt gewaehlte Vorraete aus dem Kern, bis auf den eingestellten Rest
+func _vorraete_verbrennen() -> void:
+	var netz := Netz.new(5, 0, 0)
+	netz.kern.stufe = 5
+	netz.wege()
+	netz.tech.fill(1)
+	netz.vorrat.fill(1000.0)
+	var blob: Netz.Blob = null
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			if blob == null and not netz.vorkommen.has(Vector2(x, y)):
+				blob = netz.bauen(netz.kern, Vector2(x, y), Daten.BRENNER)
+	pruefe(blob != null and netz.brenner().size() == 1, "Verbrenner am Kern")
+	var kap := netz.fassungsvermoegen()
+	netz.vorrat.fill(kap)
+	netz.schritt(20.0)
+	pruefe(netz.vorrat[1] == kap, "Ohne Auswahl verbrennt nichts")
+	netz.ab_waehlen(blob, 1)
+	netz.schritt(10.0)
+	pruefe(absf(netz.vorrat[1] - (kap - 10.0 * netz.ab_tempo(blob))) < 0.01 and netz.vorrat[2] == kap and netz.waerme > 0.0, "Nur der gewählte Rohstoff brennt und wärmt")
+	netz.schritt(400.0)
+	pruefe(absf(netz.vorrat[1] - 0.9 * kap) < 0.01, "90 % bleiben")
+	netz.ab_rest = 0.0
+	var neu := Netz.aus_text(netz.als_text())
+	pruefe(neu.ab_brenner.feld == blob.feld and neu.ab_roh == [1] and neu.ab_rest == 0.0, "Auswahl gespeichert")
+	netz.abreissen(blob)
+	pruefe(netz.ab_brenner == null and Netz.aus_text(netz.als_text()).ab_brenner == null, "Abgerissen verbrennt er nichts mehr")

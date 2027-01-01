@@ -196,6 +196,9 @@ var fertig := false
 var kern: Blob
 var vorkommen: Dictionary[Vector2, Vorkommen] = {}
 var felsen: Dictionary[Vector2, bool] = {}
+var ab_brenner: Blob = null                   ## Verbrenner, der Vorraete aus dem Kern nimmt
+var ab_roh: Array[int] = []                   ## diese Rohstoffe
+var ab_rest := 0.9                            ## und so viel bleibt uebrig
 var gestein: Dictionary[Vector2, int] = {}    ## nur in der Welt: Haerte je Fels, Nummer in Daten.GESTEIN
 var graben: Array[Dictionary] = []            ## Felsen, an denen gerade gegraben wird: {feld, rest, dauer, preis}
 var grab_plan: Array[Vector2] = []            ## und die danach
@@ -2331,6 +2334,8 @@ func abreissen(ding: RefCounted) -> void:
 	if ding is Blob:
 		blobs.erase(ding.feld)
 		_raster = {}
+		if ding == ab_brenner:
+			ab_brenner = null
 	wege()
 
 
@@ -2795,6 +2800,7 @@ func _teilschritt(delta: float) -> void:
 		_folgen()
 	if vorrat[Daten.MOOS] < fassungsvermoegen():
 		vorrat[Daten.MOOS] += 0.3 * delta / zeit_mal()   # Damit man nie ganz feststeckt
+	_vorrat_brennen(delta)
 	for leitung in leitungen:
 		leitung.pause = maxf(leitung.pause - delta, -0.05)
 		if leitung.pakete.is_empty():
@@ -2871,6 +2877,43 @@ func waerme_von(blob: Blob, r: int) -> float:
 
 
 ## Jeder Rohstoff zaehlt einmal.
+## Der Kern gibt von gewaehlten Rohstoffen etwas an einen Verbrenner ab, bis nur noch der eingestellte Rest da ist.
+func ab_tempo(blob: Blob) -> float:
+	return fassungsvermoegen() / Daten.AB_ZEIT * (1.0 + (blob.stufe - 1) * 4.0 / 9.0) * (2.0 if blob.spez == 1 else 1.0) / zeit_mal()
+
+
+func _vorrat_brennen(delta: float) -> void:
+	if ab_brenner == null or ab_roh.is_empty() or not ab_brenner.bau.is_empty() or not ab_brenner.verbunden():
+		return
+	var rest := ab_rest * fassungsvermoegen()
+	var menge := ab_tempo(ab_brenner) * delta
+	for r in ab_roh:
+		var x := minf(menge, vorrat[r] - rest)
+		if x > 0.0:
+			vorrat[r] -= x
+			ab_brenner.feuer[r] += x
+
+
+func brenner() -> Array[Blob]:
+	var liste: Array[Blob] = []
+	liste.assign(blobs.values().filter(func(b: Blob) -> bool: return b.art == Daten.BRENNER))
+	return liste
+
+
+## r schaltet einen Rohstoff um, -1 waehlt nur den Verbrenner.
+func ab_waehlen(blob: Blob, r := -1) -> bool:
+	var liste := ab_roh.duplicate() if ab_brenner != null or r < 0 else ([] as Array[int])
+	if r >= 0:
+		if not liste.has(r):
+			liste.append(r)
+		elif ab_brenner == blob:
+			liste.erase(r)
+	liste.sort()
+	ab_roh = liste
+	ab_brenner = blob
+	return true
+
+
 func _waerme_messen() -> void:
 	var je := Daten.leer()
 	for blob: Blob in blobs.values():
@@ -3225,7 +3268,7 @@ func als_text() -> String:
 		leitung_liste.append([l.a.feld.x, l.a.feld.y, l.b.feld.x, l.b.feld.y, l.stufe, l.bezahlt, l.portal, l.zu, l.k, l.ia, l.ib, l.folge,
 			l.pakete.map(func(p: Paket) -> Array: return [p.inhalt, int(p.nach == l.b), p.s])])
 	var paar := func(feld: Vector2) -> Array: return [feld.x, feld.y]
-	return JSON.stringify({"version": 17, "frei": freie.map(paar), "grab_plan": grab_plan.map(paar),
+	return JSON.stringify({"version": 17, "ab": [ab_brenner.feld.x, ab_brenner.feld.y, ab_roh, ab_rest] if ab_brenner else null, "frei": freie.map(paar), "grab_plan": grab_plan.map(paar),
 		"graben": graben.map(func(g: Dictionary) -> Array: return [g.feld.x, g.feld.y, g.rest, g.dauer, g.preis]),
 		"up": up, "samen": samen, "schwer": schwer, "welche": welche, "lern": lern, "zeit": zeit, "vorrat": vorrat,
 		"rate": rate, "tech": tech, "reste": reste,
@@ -3440,4 +3483,10 @@ static func aus_text(text: String) -> Netz:
 		netz._vereinheitlichen(weichen)
 	netz._raster = {}
 	netz.wege()
+	if daten.get("ab") is Array:
+		var wer: Blob = netz.blobs.get(Vector2(daten.ab[0], daten.ab[1]))
+		if wer and wer.art == Daten.BRENNER:
+			netz.ab_brenner = wer
+			netz.ab_roh.assign(daten.ab[2].map(func(r: float) -> int: return int(r)))
+			netz.ab_rest = daten.ab[3]
 	return netz

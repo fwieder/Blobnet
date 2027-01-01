@@ -56,7 +56,7 @@ h2{margin:0;font-size:19px;font-weight:800}
 #bauliste .kosten{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:15px;margin-top:2px}
 #teilung{display:grid;gap:6px}#teilung p{margin:0;font-size:14px;color:var(--matt)}#weiche{display:grid;gap:6px}#weiche div{display:grid;grid-template-columns:24px repeat(var(--n,6),minmax(0,1fr));gap:4px;align-items:center}
 #weiche p{margin:0;font-size:14px;color:var(--matt)}#weiche button{padding:0;min-width:0;display:grid;place-items:center;background:var(--an)}#weiche button[aria-pressed=false]{background:#1c2730}#weiche button[aria-pressed=false] img{opacity:.25}
-#spez{display:grid;gap:6px}#spez p{margin:0;font-weight:800;color:var(--gold)}#spez div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#abbrand{display:grid;gap:6px}#abbrand p{margin:0;font-weight:800;color:var(--gold)}#abbrand small{font-size:14px;color:var(--matt);line-height:1.3}#abbrand .roh{display:flex;flex-wrap:wrap;gap:5px}#abbrand .roh button{padding:0;min-width:44px;background:#1c2730;display:grid;place-items:center}#abbrand .roh button[aria-pressed=true]{background:#7a3320;outline:2px solid #ff9a4d;outline-offset:-2px}#abbrand .roh button[aria-pressed=false] img{opacity:.55}#spez{display:grid;gap:6px}#spez p{margin:0;font-weight:800;color:var(--gold)}#spez div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #spez .drei{grid-template-columns:1fr}#spez button:disabled{opacity:1;background:var(--knopf);color:var(--matt)}#strang{background:#2f6a6a}.folge{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.folge span{font-size:14px;color:var(--gold);font-weight:800}.folge button{min-height:36px;padding:2px 10px;font-size:14px;border-radius:9px}.folge small{width:100%;font-size:14px;color:var(--matt)}#ups{display:grid;gap:6px}#ups p{margin:0;font-weight:800;color:#b8e05a}#ups button{text-align:left;padding:7px 12px;line-height:1.25;background:#34481f}#ups button:not(.alle){flex:1;display:grid;grid-template-columns:auto 1fr;gap:1px 10px}#ups button:not(.alle) small{text-align:right}#ups b{font-weight:800}#ups small{font-size:14px;color:#c3d3a4}#ups i{font-style:normal;color:#8fc7e6}#ups .kosten{grid-column:1/3;display:flex;gap:2px 10px;flex-wrap:wrap;font-size:15px}#ups button:disabled{opacity:1;background:var(--knopf);color:var(--matt)}#ups .gewaehlt button:not(.alle){outline:2px solid var(--gold);outline-offset:-2px}#ups .alle{text-align:center;min-width:62px}#ups .alle small{display:block}#spez button{padding:8px 10px;text-align:left;line-height:1.25;background:#5a4a1c}#spez b{display:block;font-weight:800}#spez small{font-size:14px}
 .kernziel{background:var(--karte);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
 .kernziel .kopf{display:flex;justify-content:space-between;gap:8px;font-size:15px}.kernziel .kopf b{font-weight:800}
@@ -115,7 +115,7 @@ padding:calc(env(safe-area-inset-top,0px) + 12px) max(12px,env(safe-area-inset-r
     <header><h2 id="titel"></h2><span id="titelstufe"></span><button id="wasist">?</button><button id="zu" aria-label="Close">×</button></header>
     <dl id="werte"></dl><button id="mehr"></button>
     <div id="labor" hidden><div id="projekt" hidden><b></b><button data-de="Abbrechen" data-en="Cancel">Cancel</button><i></i></div><div id="plan" class="folge" hidden></div><div class="reiter" id="laborreiter"></div><div id="laborliste"></div><p class="notiz" id="labornotiz"></p></div>
-    <div id="spez" hidden></div><div class="reihe"><button id="ausbau"></button><button id="abbruch" data-de="Abbrechen" data-en="Cancel" hidden>Cancel</button></div>
+    <div id="spez" hidden></div><div id="abbrand" hidden></div><div class="reihe"><button id="ausbau"></button><button id="abbruch" data-de="Abbrechen" data-en="Cancel" hidden>Cancel</button></div>
     <div id="folge" class="folge" hidden></div><button id="strang" hidden></button><div id="ups" hidden></div>
     <button id="aktion" hidden></button>
     <div id="richtung" class="reiter" hidden><button></button><button></button></div>
@@ -235,6 +235,8 @@ const K_SCHUB=.2,K_MAX=5;   // Kaverne: Schub fuer alle Sammler desselben Rohsto
 const B_WAERME=[0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.1, 0.15, 0.25, 0, 0.05];
 const RESERVE=[1350,1050,900,750],AUSSEN=10,REST=.15,RESERVE_ALT=[4000,2800,2400,2000];
 // Der Kern allein fasst wenig, den Platz fuer grosse Ausbauten bringen Kavernen.
+// Vorraete verbrennen: Ein voller Kern waere in so vielen Sekunden leer, auf Stufe 10 fuenfmal so schnell
+const AB_ZEIT=300,AB_REST=[0,.5,.9];
 const KAP=[300,600,1000,1200,1500,1800,2200,2600,3200,4000],VOLUMEN=[150,250,400,600,900,1300,1900,2700,3800,5000];   // Kern allein, dazu je Kaverne nach Stufe, doppelt, ergiebig vierfach
 // Schwierigkeit: Groesse der Vorkommen und Preis der Kern-Stufen. Zeit kostet nie etwas.
 const SCHWER=[{name:['Normal','Normal'],info:['Large deposits, cheaper core','Große Vorkommen, günstigerer Kern'],reserve:1.7,kosten:.7},
@@ -362,7 +364,7 @@ const LEXIKON=[
   [TURM,"Clears the fog around it. In the world it looks through the rock instead and shows deposits and caves. The deposits out there give twice as much and last five times as long. You can build only where you can see.","Lichtet den Nebel um sich herum. In der Welt blickt er stattdessen durch den Fels und zeigt Vorkommen und Höhlen. Die Vorkommen dort draußen geben doppelt so viel und halten fünfmal so lange. Bauen kannst du nur, wo du etwas siehst."],
   [OFEN,"Turns slag into granulate. Factories make slag along with their product, but only while they are working. Lead it here through a slag pipe. A factory full of slag stops until it can get rid of some. From core level 3, granulate refills deposits: every piece adds 1. One factory makes enough for four collectors of its level. Two of them cover what the factory needs, the other two are pure gain. The emptiest deposit is served first. Built cleanly, the loop then runs forever. Granulate that nobody needs piles up: First the slag works stops, then the factory. A burner connected with a slag pipe takes the surplus.","Macht aus Schlacke Granulat. Fabriken machen neben ihrem Produkt auch Schlacke, aber nur, solange sie arbeiten. Leite sie durch ein Schlackerohr hierher. Eine Fabrik voller Schlacke steht, bis sie wieder welche loswird. Ab Kern-Stufe 3 füllt Granulat Vorkommen wieder auf, jedes Stück um 1. Eine Fabrik macht genug für vier Sammler ihrer Stufe. Zwei davon decken, was die Fabrik braucht, die anderen zwei sind reiner Gewinn. Das leerste Vorkommen kommt zuerst dran. Sauber gebaut läuft der Kreis dann endlos. Granulat, das keiner braucht, staut sich: Erst steht die Aufbereitung, dann die Fabrik. Ein Verbrenner an einem Schlackerohr nimmt den Überschuss."],
   [SKNOTEN,"Slag and granulate only travel through slag pipes, never through normal lines. Every line that touches a slag works or a slag node is a slag pipe. Pipes and lines cannot cross each other. Pipes never use up normal connections: each factory has an extra one for a pipe, and collectors take as many pipes as you like. So a pipe can run on from one collector to the next, with a slag node in between. It has as many connections as the level of your lines allows.","Schlacke und Granulat fließen nur durch Schlackerohre, nie durch normale Leitungen. Jede Leitung an einer Aufbereitung oder einem Schlackeknoten ist ein Schlackerohr. Rohre und Leitungen dürfen sich nicht kreuzen. Rohre belegen nie einen normalen Anschluss: Jede Fabrik hat dafür einen eigenen, und an Sammler passen beliebig viele Rohre. Ein Rohr kann also von einem Sammler zum nächsten weiterlaufen, mit einem Schlackeknoten dazwischen. Wie viele Anschlüsse er hat, hängt von der Stufe deiner Leitungen ab."],
-  [BRENNER,"Burns every packet that reaches it, and nothing passes through it. Collectors and factories that are only connected to the burner send everything into the fire. That is how you empty a deposit on purpose, so that it becomes a cavern. If they are also connected to the core, the burner only gets what no longer fits into the core, and production never has to stop. To keep something out of the fire, block the direction of a line. As long as it burns, its warmth speeds up develop and upgrades: 5% for moss, crystal, ember, aether or granulate, 10% for resin, plasma or glass, 15% for alloy and 25% for nova, up to twice as much at level 10. Every resource counts once. Through a slag pipe it also burns granulate, but only what no deposit needs.","Verbrennt jedes Paket, das bei ihm ankommt, und lässt nichts durch. Sammler und Fabriken, die nur am Verbrenner hängen, schicken alles ins Feuer. So leerst du ein Vorkommen mit Absicht, damit es zur Kaverne wird. Sind sie auch mit dem Kern verbunden, bekommt der Verbrenner nur, was nicht mehr in den Kern passt, und die Produktion steht nie still. Soll etwas nicht ins Feuer, sperre die Richtung einer Leitung. Solange er brennt, macht seine Wärme Projekte und Umbauten schneller: 5 % bei Moos, Kristall, Glut, Äther oder Granulat, 10 % bei Harz, Plasma oder Glas, 15 % bei Legierung und 25 % bei Nova, auf Stufe 10 doppelt so viel. Jeder Rohstoff zählt einmal. Über ein Schlackerohr verbrennt er auch Granulat, aber nur, was kein Vorkommen braucht."],
+  [BRENNER,"Burns every packet that reaches it, and nothing passes through it. Collectors and factories that are only connected to the burner send everything into the fire. That is how you empty a deposit on purpose, so that it becomes a cavern. If they are also connected to the core, the burner only gets what no longer fits into the core, and production never has to stop. To keep something out of the fire, block the direction of a line. As long as it burns, its warmth speeds up develop and upgrades: 5% for moss, crystal, ember, aether or granulate, 10% for resin, plasma or glass, 15% for alloy and 25% for nova, up to twice as much at level 10. Every resource counts once. Through a slag pipe it also burns granulate, but only what no deposit needs. In the core or in the burner you can also choose stock that it takes straight out of the core, so nothing stays full for good.","Verbrennt jedes Paket, das bei ihm ankommt, und lässt nichts durch. Sammler und Fabriken, die nur am Verbrenner hängen, schicken alles ins Feuer. So leerst du ein Vorkommen mit Absicht, damit es zur Kaverne wird. Sind sie auch mit dem Kern verbunden, bekommt der Verbrenner nur, was nicht mehr in den Kern passt, und die Produktion steht nie still. Soll etwas nicht ins Feuer, sperre die Richtung einer Leitung. Solange er brennt, macht seine Wärme Projekte und Umbauten schneller: 5 % bei Moos, Kristall, Glut, Äther oder Granulat, 10 % bei Harz, Plasma oder Glas, 15 % bei Legierung und 25 % bei Nova, auf Stufe 10 doppelt so viel. Jeder Rohstoff zählt einmal. Über ein Schlackerohr verbrennt er auch Granulat, aber nur, was kein Vorkommen braucht. Im Kern oder im Verbrenner kannst du auch Vorräte wählen, die er direkt aus dem Kern nimmt, damit nichts dauerhaft voll bleibt."],
   [FABRIK,"Turns moss and crystal into resin. It draws in what it needs by itself. It has one connection in and one out, so join both ingredients with a switch before it. Nothing else passes through a factory. It also makes slag. Lead it away through a slag pipe, or the factory stops.","Macht aus Moos und Kristall Harz. Sie zieht selbst an, was sie braucht. Sie hat einen Anschluss hinein und einen hinaus, also führ beide Zutaten vorher mit einer Weiche zusammen. Sonst lässt eine Fabrik nichts durch. Dabei entsteht Schlacke. Leite sie durch ein Schlackerohr ab, sonst bleibt die Fabrik stehen."],
   [GLASFABRIK,"Turns crystal and ember into glass. Like every factory, it lets nothing else through.","Macht aus Kristall und Glut Glas. Wie jede Fabrik lässt sie sonst nichts durch."],
   [PLASMAFABRIK,"Turns ember and aether into plasma. Like every factory, it lets nothing else through.","Macht aus Glut und Äther Plasma. Wie jede Fabrik lässt sie sonst nichts durch."],
@@ -404,7 +406,7 @@ class Netz{
   constructor(samen,schwer=0,alt=false,welche=0){
     this.welche=landVon(welche)?welche:0;this.land=landVon(this.welche);this.sumG=0;
     this.schwer=schwer;this.alt=alt;this.streng=!alt;   // streng = Fabriken lassen nichts Fremdes durch
-    this.ruhe=Array(ARTEN).fill(false);this.ueber=Array(ARTEN).fill(false);this.felsen=new Map();this.graben=[];this.grabPlan=[];this.hell=new Set();this.offen=new Set();
+    this.ruhe=Array(ARTEN).fill(false);this.ueber=Array(ARTEN).fill(false);this.felsen=new Map();this.ab={b:null,r:[],rest:.9};this.graben=[];this.grabPlan=[];this.hell=new Set();this.offen=new Set();
     this.samen=samen;this.zeit=0;this.fertig=false;this.vorrat=sechs([60]);this.rate=sechs();
     this.ein=sechs();this.mess=0;this.tech=Array.from({length:T_ANZAHL},(_,i)=>this.anfang(i));this.up=UPS.map(()=>0);this.vork=new Map();this.blobs=new Map();this.leitungen=[];this.sicht=new Map();
     this.kern=this.neuerBlob(0,0,KERN);this.lern=null;if(this.land.aufgaben)this.levelStart();else if(this.welt){this.weltKarte();this.lichten()}else this.karte();this.wege();
@@ -1060,7 +1062,7 @@ class Netz{
     if(d===this.kern||d.portal)return;
     const weg=d.leitung?[d]:[...d.leitungen];
     for(const l of weg)for(const liste of [l.a.leitungen,l.b.leitungen,this.leitungen])liste.splice(liste.indexOf(l),1);
-    if(!d.leitung){this.blobs.delete(key(d.x,d.y));this.raster=null}
+    if(!d.leitung){this.blobs.delete(key(d.x,d.y));this.raster=null;if(this.ab.b===d)this.ab={...this.ab,b:null}}
     this.wege();
   }
   // Reisezeit jedes Blobs bis zum naechsten Kern, fuer jeden Rohstoff einzeln:
@@ -1180,6 +1182,7 @@ class Netz{
     if(this.graben.length||this.grabPlan.length)this.grabTakt(d);
     this.zeit+=d;if((this.folgeUhr=(this.folgeUhr||0)+d)>=.5){this.folgeUhr=0;this.folgen()}
     if(this.vorrat[0]<this.kap())this.vorrat[0]+=.3*d/this.zeitMal;
+    this.vorratBrennen(d);
     for(const l of this.leitungen){
       l.pause=Math.max(l.pause-d,-.05);
       for(let i=l.pakete.length-1;i>=0;i--){
@@ -1231,6 +1234,18 @@ class Netz{
     }
   }
   granulatErtrag(b){return S_ERTRAG}
+  // Der Kern gibt von gewaehlten Rohstoffen etwas an einen Verbrenner ab, bis nur noch der eingestellte Rest da ist.
+  abTempo(b){return this.kap()/AB_ZEIT*(1+(b.stufe-1)*4/9)*(b.spez===1?2:1)/this.zeitMal}
+  abGeht(b){return b.art===BRENNER&&!b.bau&&b.weg<Infinity}
+  vorratBrennen(d){
+    const a=this.ab;if(!a.b||!a.r.length||!this.abGeht(a.b))return;
+    const rest=a.rest*this.kap(),m=this.abTempo(a.b)*d;
+    for(const r of a.r){const x=Math.min(m,this.vorrat[r]-rest);if(x>0){this.vorrat[r]-=x;a.b.feuer[r]+=x}}
+  }
+  brenner(){return[...this.blobs.values()].filter(b=>b.art===BRENNER)}
+  abWaehlen(b,r=-1){   // r schaltet einen Rohstoff um, -1 waehlt nur den Verbrenner
+    this.aendern(()=>{const a=this.ab,l=new Set(a.b||r<0?a.r:[]);if(r>=0&&!(l.has(r)&&a.b!==b))l.has(r)?l.delete(r):l.add(r);this.ab={...a,b,r:[...l].sort((x,y)=>x-y)}});
+  }
   get zeitMal(){return this.welt?ZEIT:1}
   bauDauer(st){return BAU_DAUER[st-1]*this.zeitMal}
   waermeMessen(){   // Jeder Rohstoff zaehlt einmal
@@ -1396,7 +1411,7 @@ class Netz{
   }
   // Was seit dem Anfang weggegraben wurde
   freie(){if(!this.anfangsFels){const n=new Netz(this.samen,0,false,this.welche);this.anfangsFels=[...n.felsen.keys()]}return this.anfangsFels.filter(k=>!this.felsen.has(k))}
-  stand(){return{version:24,up:[...this.up],streng:this.streng,schwer:this.schwer,welche:this.welche,lern:this.lern&&{...this.lern},alt:this.alt,reste:[...this.vork.values()].map(v=>Math.ceil(v.rest-1e-6)),tech:[...this.tech],samen:this.samen,zeit:this.zeit,fertig:this.fertig,vorrat:[...this.vorrat],rate:[...this.rate],sicht:[...this.sicht.values()],...(this.welt?{frei:this.freie(),graben:this.graben.map(g=>({...g})),grabPlan:this.grabPlan.map(g=>[...g])}:{}),
+  stand(){return{version:24,...(this.ab.b?{ab:[this.ab.b.x,this.ab.b.y,[...this.ab.r],this.ab.rest]}:{}),up:[...this.up],streng:this.streng,schwer:this.schwer,welche:this.welche,lern:this.lern&&{...this.lern},alt:this.alt,reste:[...this.vork.values()].map(v=>Math.ceil(v.rest-1e-6)),tech:[...this.tech],samen:this.samen,zeit:this.zeit,fertig:this.fertig,vorrat:[...this.vorrat],rate:[...this.rate],sicht:[...this.sicht.values()],...(this.welt?{frei:this.freie(),graben:this.graben.map(g=>({...g})),grabPlan:this.grabPlan.map(g=>[...g])}:{}),
     blobs:[...this.blobs.values()].map(b=>[b.x,b.y,b.art,b.stufe,[...b.bezahlt],1,b.projekt&&{...b.projekt},b.bau&&{...b.bau},{spez:b.spez,folge:[...b.folge],plan:[...b.plan],up:[...b.up],teile:b.teile.map(t=>t&&[...t]),halten:b.halten,lager:[...b.lager],hoehle:b.hoehle,dreh:b.dreh,klein:b.klein,thema:b.thema,sch:b.sch,anteil:b.anteil,ein:[...b.ein],press:[...b.press],sperre:[]}]),
     leitungen:this.leitungen.map(l=>[l.a.x,l.a.y,l.b.x,l.b.y,l.stufe,[...l.bezahlt],l.portal,l.zu,l.k,l.ia,l.ib,[...l.folge],l.pakete.map(p=>[p.roh,p.nach===l.b?1:0,p.s])])}}
   static laden(s){
@@ -1476,7 +1491,7 @@ class Netz{
         }
         for(const l of n.leitungen)l.folge=[];
       }
-      n.fertig=n.kern.stufe>=MAX;n.wege();return n;
+      n.fertig=n.kern.stufe>=MAX;n.wege();if(s.ab){const b=n.blobs.get(key(s.ab[0],s.ab[1]));if(b?.art===BRENNER)n.ab={b,r:[...s.ab[2]],rest:s.ab[3]}}return n;
     }catch{return null}
   }
 }
@@ -1899,6 +1914,7 @@ function malen(){
     const rz=zug&&quelle&&eigen(quelle.art)||eigen(b.art),pz=netz.ports(b,rz),schrift=zug?pz&&pz<Infinity?netz.belegt(b,rz)+'/'+pz:'':(b.bau?Math.ceil(b.bau.rest)+'s':b.stufe>1&&!nurVerbindung(b)?String(b.stufe):'')+(b.folge.length+b.plan.length?' +'+(b.folge.length+b.plan.length):'');
     if(schrift&&!titel&&(kam.z>=.35||zug||b===auswahl)){const ty=Math.max(...netz.zellen(b).filter(z=>z[0]===b.x).map(z=>z[1]))*F+ra+(b.bau||b===auswahl?22:14);c.font='800 15px Nunito,system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.lineWidth=4;c.strokeStyle='#0e131a';c.strokeText(schrift,x,ty);c.fillStyle=zug&&netz.belegt(b,rz)>=pz?ROT:HELL;c.fillText(schrift,x,ty);c.textAlign='left'}
     if(b.stau>.5&&!viel){c.lineWidth=3;c.strokeStyle=ROT;c.beginPath();c.arc(x,y,ra+3,0,TAU);c.stroke()}
+    if(b===netz.ab.b&&auswahl===netz.kern&&!titel){c.lineWidth=3;c.strokeStyle='#ff9a4d';c.beginPath();c.arc(x,y,ra+10+1.5*Math.sin(uhr*4),0,TAU);c.stroke()}
     if(b===auswahl&&!viel){c.lineWidth=2.5;c.strokeStyle=HELL;c.beginPath();c.arc(x,y,ra+12,0,TAU);c.stroke()}
   }
   if(modus){
@@ -2415,6 +2431,22 @@ function zielZeigen(el){
   kopf.onclick=()=>{zielZu=!zielZu;try{localStorage.setItem('blobnetz-ziel',zielZu?'1':'0')}catch{}zielSig.clear()};kopf.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();kopf.click()}};
   el.children[0].replaceChildren(kopf,...(bau||zu?[]:[chips,notiz]));el.children[1].hidden=!geht;text(el.children[1],L('Upgrade the core','Kern ausbauen'));
 }
+// ---- Vorraete verbrennen: im Fenster des Kerns und jedes Verbrenners ----
+let abSig='';
+function abZeigen(d){
+  const el=$('abbrand'),alle=d===netz.kern?netz.brenner():[d],da=d===netz.kern?netz.frei(BRENNER)||alle.length>0:d.art===BRENNER;el.hidden=!da;if(!da){abSig='';return}
+  const a=netz.ab,naechster=()=>alle.reduce((x,b)=>!x||b.weg<x.weg?b:x,null),b=d===netz.kern?a.b||naechster():d,meiner=a.b===b,an=r=>meiner&&a.r.includes(r),roh=ROH.map((_,r)=>r).filter(r=>netz.kennt(r)),los=b&&!(b.weg<Infinity);
+  const sig=JSON.stringify([sprache,d.x,d.y,d.art,roh,a.r,a.rest,meiner,los,b&&[b.x,b.y,b.stufe,b.spez,!!b.bau],alle.map(x=>[x.x,x.y,x.stufe]),netz.kap()]);if(sig===abSig)return;abSig=sig;
+  const z=[bauteil('p',L('Burn the core’s stock','Vorräte aus dem Kern verbrennen'))],knopf=(t,an,f)=>{const k=bauteil('button');k.append(t);k.setAttribute('aria-pressed',an);k.onclick=()=>{f();sichern();abSig='';abZeigen(d)};return k};
+  if(!b)z.push(bauteil('small',L('Build a burner and connect it to the network. Then you choose here what it takes from the core.','Bau einen Verbrenner und verbinde ihn mit dem Netz. Dann wählst du hier, was er dem Kern abnimmt.')));
+  else{
+    if(alle.length>1){const w=bauteil('div','','reiter');w.append(...alle.map((x,i)=>knopf(L('Burner ','Verbrenner ')+(i+1),x===b,()=>netz.abWaehlen(x))));z.push(w)}
+    const w=bauteil('div','','roh');w.append(...roh.map(r=>{const k=knopf(bildchen(r),an(r),()=>netz.abWaehlen(b,r));k.setAttribute('aria-label',NAMEN(r));return k}));z.push(w);
+    if(meiner&&a.r.length){const v=bauteil('div','','reiter');v.append(...AB_REST.map(x=>knopf(x?L(`Keep ${x*100}%`,`${x*100} % behalten`):L('Burn it all','Alles weg'),a.rest===x,()=>netz.aendern(()=>{netz.ab={...netz.ab,rest:x}}))));z.push(v)}
+    z.push(bauteil('small',los?L('This burner is not connected to the core.','Dieser Verbrenner ist nicht mit dem Kern verbunden.'):b.bau?L('Paused while the burner is being upgraded.','Macht Pause, solange der Verbrenner umgebaut wird.'):meiner&&a.r.length?L(`Up to ${zahl(Math.round(netz.abTempo(b)*10)/10)}/s of each`,`Bis zu ${zahl(Math.round(netz.abTempo(b)*10)/10)}/s je Rohstoff`):a.b&&!meiner&&a.r.length?L('Another burner is doing this now. Tap a resource to hand it over to this one.','Gerade macht das ein anderer Verbrenner. Tippe einen Rohstoff an, dann übernimmt dieser.'):L('Tap what it should take from the core.','Tippe an, was er dem Kern abnehmen soll.')));
+  }
+  el.replaceChildren(...z);
+}
 // ---- Spezialisierung ----
 let spezSig='';
 function spezZeigen(d){
@@ -2506,7 +2538,7 @@ function anzeigen(){
     if(!senke(d)&&d.art!==VERSTAERKER){fluss(netz.umschlag(d));if(d.art<LABOR)z.push([L('Waiting packets','Wartende Pakete'),String(d.lager.length)])}
   }
   if(d.bau)z.push([L('Upgrading, ','Umbau, ')+dauer(d.bau.rest),senke(d)?L('keeps running','läuft weiter'):L('paused until done','steht so lange still')]);
-  spezZeigen(d);upsZeigen(d);
+  abZeigen(d);spezZeigen(d);upsZeigen(d);
   const zentrum=d.art===LABOR||d.art===FORSCHER;$('labor').hidden=!zentrum;if(zentrum)laborZeigen(d);
   const zst=netz.zielStufe(d),wartet=zst>st,preis=netz.preisAb(d,zst),reif=netz.entwickeltAb(d,zst),ak=aktionFuer(d),thema=d.leitung&&d.k!==L_SCHUB||nurVerbindung(d)||d.art===PRESSE?3:d.art===WEICHE?2:-1,sp=thema>0?netz.eAngebot(thema,netz.zentren(FORSCHER)[0],netz.voraus(thema)):null,fehlt=netz.spezFehlt(d)?L('Choose a specialisation first','Wähle erst eine Spezialisierung'):'',sch=d.leitung||d.art===KERN||d.art===SAMMLER?null:netz.schiebePreis(d);
   $('abriss').hidden=d===netz.kern&&!teilDran(d);text($('abriss'),abrissFrage(d)?L('Sure? No refund','Sicher? Keine Erstattung'):teilDran(d)?L('Remove add-on: ','Anbau abreißen: ')+L(...UPS[teilWahl].name):L('Demolish','Abreißen'));$('abriss').classList.toggle('sicher',abrissFrage(d));

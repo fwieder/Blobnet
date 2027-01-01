@@ -665,6 +665,7 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	await _bild("41_karten")
 	pruefe(a._welten.inhalt.find_child("runde1", true, false).disabled, "Schwer noch zu")
 	a._karten_schliessen()
+	await _brennen(a)
 	welt.netz.kern.stufe = 10
 	await _warten(90)
 	pruefe(welt.konto.eintrag(0, 0).fertig and a._frage.visible, "Karte geschafft")
@@ -767,3 +768,31 @@ func _sammler(feld: Vector2, roh: int, stufe: int, an: Netz.Blob) -> Netz.Blob:
 	v.rest = 700.0
 	welt.netz.vorkommen[feld] = v
 	return _blob(feld, Daten.SAMMLER, stufe, an)
+
+
+## Im Kern einen Verbrenner und Rohstoffe waehlen
+func _brennen(a: CanvasLayer) -> void:
+	welt.neues_spiel(0, 0, 5)
+	await _warten(6)
+	var netz: Netz = welt.netz
+	netz.kern.stufe = 5
+	netz.tech.fill(1)
+	netz.wege()
+	for feld: Vector2 in [Vector2(-3, 0), Vector2(0, 3), Vector2(3, 0), Vector2(0, -3), Vector2(2, 2), Vector2(-2, -2), Vector2(-2, 2)]:
+		netz.vorrat.fill(1000.0)
+		if netz.brenner().size() < 2 and not netz.vorkommen.has(feld):
+			netz.bauen(netz.kern, feld, Daten.BRENNER)
+	pruefe(netz.brenner().size() == 2, "Zwei Verbrenner")
+	welt.auswahl = netz.kern
+	await _warten(10)
+	await _knopf(a._fenster_knoepfe.ab_wer1)
+	await _knopf(a._fenster_knoepfe.ab_roh1)
+	await _warten(6)
+	pruefe(netz.ab_brenner == netz.brenner()[1] and netz.ab_roh == [1], "Verbrenner und Rohstoff gewählt")
+	await _knopf(a._fenster_knoepfe.ab_rest50)
+	await _warten(6)
+	pruefe(netz.ab_rest == 0.5, "Rest gewählt")
+	await _bild("80_brennen")
+	welt.auswahl = netz.brenner()[0]
+	await _warten(6)
+	await _bild("81_brenner")
