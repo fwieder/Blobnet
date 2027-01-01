@@ -682,6 +682,74 @@ func _grosses_netz(a: CanvasLayer) -> void:
 	welt.kamera.setzen(Vector2.ZERO, 0.17)
 	await _warten(4)
 	await _bild("12_karte")
+	await _welt_spielen(a)
+
+
+## Die Welt: zum Moos ziehen, Felsen anklicken und darueberstreichen, bestaetigen, abbrechen, neu laden
+func _welt_spielen(a: CanvasLayer) -> void:
+	welt.neues_spiel(Daten.W_NR, 1, 3)
+	await _warten(6)
+	var netz: Netz = welt.netz
+	pruefe(netz.welt() and welt.konto.runde == 0, "Die Welt beginnt")
+	for feld: Vector2 in netz.vorkommen.keys().filter(netz.sichtbar):
+		await _ziehen(Vector2.ZERO, feld)
+	pruefe(netz.blobs.size() == 3, "Zwei Sammler in der Welt")
+	await _bild("70_welt")
+	# drei Felsen nebeneinander
+	var reihe := Vector2.INF
+	for feld: Vector2 in netz.gestein:
+		if netz.sichtbar(feld) and netz.gestein.has(feld + Vector2(1, 0)) and netz.sichtbar(feld + Vector2(1, 0)) and netz.gestein.has(feld + Vector2(2, 0)) and netz.sichtbar(feld + Vector2(2, 0)) and absf(feld.y) >= 2.0:
+			reihe = feld
+			break
+	await _klick(_ort(reihe))
+	pruefe(welt.modus.get("art") == "graben" and a._setzen.visible, "Graben beginnt")
+	await _ziehen(reihe + Vector2(1, 0), reihe + Vector2(2, 0))
+	pruefe(welt.modus.zellen.size() == 3, "Darüberstreichen wählt Felsen")
+	netz.vorrat[0] = 100.0
+	await _warten(10)
+	await _bild("71_graben")
+	await _knopf(a._setz_bauen)
+	await _warten(30)
+	pruefe(netz.graben.size() == 1 and netz.grab_plan.size() == 2, "Es wird gegraben")
+	await _bild("72_graebt")
+	await _klick(_ort(netz.grab_plan[1]))
+	pruefe(netz.grab_plan.size() == 1, "Anklicken nimmt einen Felsen zurück")
+	netz.schritt(40.0)
+	await _warten(10)
+	pruefe(netz.freie.size() == 2, "Zwei Felsen sind weg")
+	netz.vorrat.fill(290.0)
+	for feld: Vector2 in netz.gestein.keys():
+		if feld.length() < 7.0:
+			netz._fels_weg(feld)
+	netz.offen.clear()
+	netz._lichten(Vector2.ZERO)
+	var zentrum: Netz.Blob = null
+	for x in range(-4, 5):
+		for y in range(-4, 5):
+			if zentrum == null:
+				zentrum = netz.bauen(netz.kern, Vector2(x, y), Daten.FORSCHER)
+	netz.schritt(30.0)
+	netz.vorrat.fill(290.0)
+	welt.auswahl = zentrum
+	await _warten(10)
+	a.thema_zeigen(Daten.GRABEN)
+	await _warten(20)
+	await _bild("73_entwickeln")
+	pruefe(a._fenster_knoepfe["bereich%d" % Daten.GRABEN].visible, "Graben im Entwicklungszentrum")
+	welt.auswahl = null
+	netz.gestein.keys().filter(func(f: Vector2) -> bool: return f.length() < 20.0 and (absf(f.x) < 2.0 or absf(f.y) < 2.0)).map(netz._fels_weg)
+	netz.offen.clear()
+	netz._lichten(Vector2.ZERO)
+	welt.kamera.setzen(Vector2.ZERO, 0.4)
+	await _warten(10)
+	await _bild("74_weit")
+	welt.netz.kern.stufe = 10
+	await _warten(90)
+	pruefe(welt.konto.eintrag().fertig and not a._frage.visible, "Kern 10 in der Welt öffnet kein Fenster")
+	a.karten_zeigen(0)
+	await _warten(6)
+	await _bild("75_karten")
+	a._karten_schliessen()
 
 
 func _blob(feld: Vector2, art: int, stufe: int, an: Netz.Blob) -> Netz.Blob:

@@ -108,11 +108,13 @@ const GRUND: Array[float] = [25.0, 70.0, 120.0, 200.0, 480.0, 950.0, 1700.0, 300
 ## Verteilt den Grundpreis: [Rohstoff, ab Stufe, bis Stufe, Anteil]. So braucht jedes Bauteil etwas anderes.
 const P_LEITUNG := -1
 const P_WEICHEN := -5
+const P_GRABEN := -7
 const P_LAENGE := -6        ## gibt es nicht mehr, nur noch zum Erstatten
 const P_SAMMLER := 100       ## plus Rohstoff des Sammlers
 const PROFIL: Dictionary = {
 	P_LEITUNG: [[0, 1, 9, 0.7], [1, 2, 9, 0.5], [2, 5, 9, 0.3], [6, 5, 9, 0.15], [7, 9, 9, 0.05]],
 	P_WEICHEN: [[0, 1, 9, 0.7], [1, 2, 9, 0.6], [2, 4, 9, 0.2], [6, 6, 9, 0.12]],
+	P_GRABEN: [[0, 1, 9, 0.8], [1, 1, 9, 0.5], [2, 3, 9, 0.4], [3, 5, 9, 0.25], [6, 6, 9, 0.12]],
 	P_LAENGE: [[1, 1, 9, 0.8], [2, 2, 9, 0.5], [3, 3, 9, 0.4]],
 	KNOTEN: [[0, 1, 9, 0.7], [1, 2, 9, 0.4], [6, 6, 9, 0.15]],
 	SAMMLER: [[0, 1, 9, 0.5], [1, 2, 9, 0.5], [2, 3, 9, 0.4], [3, 5, 9, 0.25]],
@@ -161,13 +163,14 @@ const BELIEBIG := 999       ## so viele Rohre passen an einen Sammler
 
 # Entwicklung. Die Bereiche 0 und 4 sind unbenutzt; ab 7 folgt je Gebaeude ein eigener
 # Bereich (Art + 3). Stufe 0 = noch nicht erforscht.
-const BEREICHE: Array[Array] = [["Core","Kern"],["Collectors","Sammler"],["Switch throughput","Weichen-Durchsatz"],["Lines","Leitungen"],["",""],["Line length","Leitungslänge"],["Factory connections","Fabrik-Anschlüsse"]]
+const BEREICHE: Array[Array] = [["Core","Kern"],["Collectors","Sammler"],["Switch throughput","Weichen-Durchsatz"],["Lines","Leitungen"],["",""],["Digging","Graben"],["Factory connections","Fabrik-Anschlüsse"]]
 const BEREICHE_ANZAHL := 27
-const LAENGE := 5
+const GRABEN := 5          ## nur in der Welt
+const LAENGE := 5          ## bis Version 16 lag hier die Leitungslaenge
 const FABRIK_PORTS := 6
 const ERSTES_GEBAEUDE := 7
 ## Reihenfolge im Entwicklungszentrum
-const FORSCHUNG: Array[int] = [1, 3, 2, FORSCHER + 3, BRENNER + 3, WEICHE + 3, FABRIK + 3, OFEN + 3, TURM + 3,
+const FORSCHUNG: Array[int] = [1, GRABEN, 3, 2, FORSCHER + 3, BRENNER + 3, WEICHE + 3, FABRIK + 3, OFEN + 3, TURM + 3,
 	GLASFABRIK + 3, PRESSE + 3, PLASMAFABRIK + 3, GIESSEREI + 3,
 	NOVAGIESSEREI + 3]
 const E_FAKTOR: Array[float] = [0.0, 1.0, 0.6, 0.6, 0.0, 1.0, 1.0]   ## Faktor auf GRUND
@@ -178,7 +181,7 @@ const E_DAUER_GEBAEUDE := 0.7
 const GRUPPEN: Array[Dictionary] = [
 	{"name": ["Network","Netz"], "arten": [KNOTEN, WEICHE, PRESSE], "dazu": [3, 2]},
 	{"name": ["Base","Basis"], "arten": [LABOR, FORSCHER, BRENNER], "dazu": []},
-	{"name": ["Resources","Rohstoffe"], "arten": [TURM], "dazu": [1]},
+	{"name": ["Resources","Rohstoffe"], "arten": [TURM], "dazu": [GRABEN, 1]},
 	{"name": ["Factories","Fabriken"], "arten": [FABRIK, GLASFABRIK, PLASMAFABRIK, GIESSEREI, NOVAGIESSEREI, OFEN, SCHLACKEKNOTEN], "dazu": []},
 ]
 const U_FAKTOR := 1.1                                                ## Erforschen: Faktor auf den Preis
@@ -209,6 +212,27 @@ const KARTEN: Array[Dictionary] = [
 	{"name": ["Thin veins", "Dünne Adern"], "info": ["Deposits hold less than half. Without loops you run dry", "Vorkommen enthalten nicht einmal die Hälfte. Ohne Kreisläufe geht dir alles aus"], "kosten": 1.3, "fels": 1.0, "weit": 1.0, "sicht": 23.0, "reserve": 0.45, "wenig": -1},
 	{"name": ["Everything at once", "Alles auf einmal"], "info": ["Rock, long ways, fog and thin veins", "Fels, weite Wege, Nebel und dünne Adern"], "kosten": 1.5, "fels": 1.8, "weit": 1.2, "sicht": 16.0, "reserve": 0.6, "wenig": -1},
 ]
+## Die Welt, Nummer W_NR: eine Zusatzkarte ohne Schwierigkeit. Alles ist Fels, man graebt sich vom Kern aus frei.
+const W_NR := 200
+const WELT: Dictionary = {"name": ["The world", "Die Welt"], "info": ["Solid rock in every direction. Dig your way out", "Fels in allen Richtungen. Grab dich frei"], "welt": true, "kosten": 1.0, "fels": 1.0, "weit": 1.0, "sicht": 2.6, "reserve": 1.0, "wenig": -1}
+## Vorkommen der Welt: [Rohstoff, Anzahl, von, bis]. Ab W_REICH sind sie ergiebig.
+const W_VORK: Array[Array] = [[0, 2, 3.0, 3.3], [0, 2, 5.0, 7.0], [1, 2, 4.6, 6.4], [2, 3, 8.5, 12.5], [0, 4, 8.0, 15.0], [1, 4, 9.0, 16.0], [3, 4, 14.0, 19.0],
+	[2, 4, 15.0, 22.0], [0, 5, 17.0, 27.0], [1, 5, 17.0, 27.0], [3, 4, 20.0, 28.0], [0, 5, 28.0, 37.0], [1, 6, 28.0, 37.0], [2, 6, 28.0, 37.0], [3, 6, 29.0, 37.0]]
+const W_REICH := 27.0
+const ZEIT := 2.0         ## Faktor auf alle Zeiten und Produktionen der Welt
+## Gestein von innen nach aussen: noetige Grabstufe, Preis, Sekunden, Farben
+const GESTEIN: Array[Dictionary] = [
+	{"name": ["Loose rock", "Lockeres Gestein"], "ab": 1, "preis": [8.0], "dauer": 6.0, "farben": [Color("4a4339"), Color("6b6152")]},
+	{"name": ["Stone", "Stein"], "ab": 2, "preis": [25.0, 15.0], "dauer": 20.0, "farben": [Color("36434f"), Color("566a7b")]},
+	{"name": ["Granite", "Granit"], "ab": 4, "preis": [70.0, 60.0, 30.0], "dauer": 60.0, "farben": [Color("4b3a42"), Color("7a5f69")]},
+	{"name": ["Basalt", "Basalt"], "ab": 6, "preis": [180.0, 160.0, 90.0, 50.0], "dauer": 180.0, "farben": [Color("232a3f"), Color("414d72")]},
+	{"name": ["Obsidian", "Obsidian"], "ab": 8, "preis": [450.0, 420.0, 260.0, 150.0, 25.0], "dauer": 480.0, "farben": [Color("1b1428"), Color("55407f")]},
+]
+const G_GRENZE: Array[float] = [9.0, 16.0, 23.0, 31.0]   ## ab dieser Entfernung das naechste Gestein
+const G_TEMPO := 1.35     ## so viel schneller je Grabstufe
+const G_BILLIG := 0.93    ## und so viel billiger
+const G_FAKTOR := 3.0     ## Faktor auf den Preis der Grabstufen
+
 ## Das Tutorial, Nummer L_AB: fest angelegt, mit eigenen Zielen
 ## hat = Rohstoffe, die es gibt; erlaubt = baubare Teile; forsch = Forschungsbereiche; preise = Kern-Stufen; sauber = Fabriken machen keine Schlacke
 ## aufgaben: art und Werte siehe Netz.lern_wert, t = Ziel, x = Tipp, zug = zeigt das Ziehen von Feld zu Feld, ort = Feld, das leuchtet, ziel = Bauteil, das leuchtet
@@ -341,7 +365,7 @@ const BAU: Dictionary = {
 		"info": ["Packs several packets into one to relieve lines","Packt mehrere Pakete in eines und entlastet Leitungen"]},
 	TURM: {"ab": 2, "preis": [200.0, 80.0, 20.0], "farbe": Color("b9ecff"),
 		"name": ["Watchtower","Spähturm"],
-		"info": ["Clears the fog and reveals rich deposits","Lichtet den Nebel und zeigt ergiebige Vorkommen"]},
+		"info": ["Clears the fog and reveals rich deposits. In the world it looks through the rock","Lichtet den Nebel und zeigt ergiebige Vorkommen. In der Welt blickt er durch den Fels"]},
 	GIESSEREI: {"ab": 4, "preis": [500.0, 400.0, 200.0, 60.0, 60.0], "farbe": Color("9fb4c9"),
 		"name": ["Alloy foundry","Legierungsgießerei"],
 		"info": ["Makes alloy from resin and glass. Each ingredient needs its own line","Macht Legierung aus Harz und Glas. Jede Zutat braucht ihre eigene Leitung"]},
@@ -394,8 +418,8 @@ const LEXIKON: Dictionary = {
 		"Drückt mehrere Pakete desselben Rohstoffs zu einem zusammen. Ein gepresstes Paket braucht auf der Leitung nur einen Platz. Die Presse selbst hält immer mit ihren Leitungen mit. Setz sie vor eine lange, volle Leitung."],
 	LABOR: ["Researches new buildings and higher levels, one topic at a time. Click more topics, or the same one again, to queue them. Many levels need a certain core level first. Several centers work in parallel on different topics, but each further one costs twice as much.",
 		"Erforscht neue Gebäude und höhere Stufen, immer ein Thema auf einmal. Klick weitere Themen an, auch dasselbe noch einmal, dann warten sie in der Reihe. Viele Stufen brauchen erst eine bestimmte Kern-Stufe. Mehrere Zentren arbeiten parallel an verschiedenen Themen, jedes weitere kostet aber doppelt so viel."],
-	TURM: ["Clears the fog around it. The deposits out there give twice as much and last five times as long. You can build only where you can see.",
-		"Lichtet den Nebel um sich herum. Die Vorkommen dort draußen geben doppelt so viel und halten fünfmal so lange. Bauen kannst du nur, wo du etwas siehst."],
+	TURM: ["Clears the fog around it. In the world it looks through the rock instead and shows deposits and caves. The deposits out there give twice as much and last five times as long. You can build only where you can see.",
+		"Lichtet den Nebel um sich herum. In der Welt blickt er stattdessen durch den Fels und zeigt Vorkommen und Höhlen. Die Vorkommen dort draußen geben doppelt so viel und halten fünfmal so lange. Bauen kannst du nur, wo du etwas siehst."],
 	OFEN: ["Turns slag into granulate. Factories make slag along with their product, but only while they are working. Lead it here through a slag pipe. A factory full of slag stops until it can get rid of some. From core level 3, granulate refills deposits: every piece adds 1. One factory makes enough for four collectors of its level. Two of them cover what the factory needs, the other two are pure gain. The emptiest deposit is served first. Built cleanly, the loop then runs forever. Granulate that nobody needs piles up: First the slag works stops, then the factory. A burner connected with a slag pipe takes the surplus.",
 		"Macht aus Schlacke Granulat. Fabriken machen neben ihrem Produkt auch Schlacke, aber nur, solange sie arbeiten. Leite sie durch ein Schlackerohr hierher. Eine Fabrik voller Schlacke steht, bis sie wieder welche loswird. Ab Kern-Stufe 3 füllt Granulat Vorkommen wieder auf, jedes Stück um 1. Eine Fabrik macht genug für vier Sammler ihrer Stufe. Zwei davon decken, was die Fabrik braucht, die anderen zwei sind reiner Gewinn. Das leerste Vorkommen kommt zuerst dran. Sauber gebaut läuft der Kreis dann endlos. Granulat, das keiner braucht, staut sich: Erst steht die Aufbereitung, dann die Fabrik. Ein Verbrenner an einem Schlackerohr nimmt den Überschuss."],
 	SCHLACKEKNOTEN: ["Slag and granulate only travel through slag pipes, never through normal lines. Every line that touches a slag works or a slag node is a slag pipe. Pipes and lines cannot cross each other. Pipes never use up normal connections: each factory has an extra one for a pipe, and collectors take as many pipes as you like. So a pipe can run on from one collector to the next, with a slag node in between. It has as many connections as the level of your lines allows.",
@@ -463,7 +487,7 @@ static func roh(i: int) -> String:
 
 ## Neue Stufen entwickelt das Entwicklungszentrum, alles andere erforscht das Forschungszentrum.
 static func ort(i: int) -> int:
-	return FORSCHER if i >= U0 or i == 2 or i == 3 or i == LAENGE or i == FABRIK_PORTS or i == DURCHLASS + 3 else LABOR
+	return FORSCHER if i >= U0 or i == 2 or i == 3 or i == GRABEN or i == FABRIK_PORTS or i == DURCHLASS + 3 else LABOR
 
 
 ## Noetige Kern-Stufe, um eine Stufe zu entwickeln
@@ -521,11 +545,18 @@ static func mal(kosten: Array, faktor := 1.0) -> Array[float]:
 
 ## Glatte Preise: bis 40 genau, darueber auf 5, ab 400 auf 10
 static func gibt_karte(i: int) -> bool:
-	return (i >= 0 and i < KARTEN.size()) or (i >= L_AB and i < L_AB + LEVEL.size())
+	return (i >= 0 and i < KARTEN.size()) or (i >= L_AB and i < L_AB + LEVEL.size()) or i == W_NR
 
 
 static func land(i: int) -> Dictionary:
+	if i == W_NR:
+		return WELT
 	return LEVEL[i - L_AB] if i >= L_AB else KARTEN[i]
+
+
+## So viele Felsen werden bei dieser Grabstufe gleichzeitig abgebaut.
+static func bagger(stufe: int) -> int:
+	return 1 + int(stufe >= 3) + int(stufe >= 5) + int(stufe >= 7) + int(stufe >= 9)
 
 
 static func karten_name(i: int) -> String:

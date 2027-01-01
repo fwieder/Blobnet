@@ -29,6 +29,7 @@ var _fenster: Bauteile.Fenster
 var _bauen: Bauteile.Fenster
 var _setzen: Bauteile.Fenster     ## Gebaeude platzieren
 var _setz_bauen: Bauteile.Knopf
+var _grab_info: Label
 var _setz_drehen: Bauteile.Knopf
 var _frage: PanelContainer
 var _frage_inhalt: VBoxContainer
@@ -102,6 +103,10 @@ func _ready() -> void:
 	_setzen = Bauteile.Fenster.new(func() -> void: welt.modus = {})
 	_setz_bauen = Bauteile.Knopf.new(func() -> void: welt.setzen_fertig(), Color("3f7d58"))
 	_setz_drehen = Bauteile.Knopf.new(func() -> void: welt.setzen_drehen(), KNOPF)
+	_grab_info = Bauteile.text_label("", 15, MATT)
+	_grab_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_grab_info.custom_minimum_size.x = Bauteile.BREITE
+	_setzen.inhalt.add_child(_grab_info)
 	_setzen.inhalt.add_child(_setz_bauen)
 	_setzen.inhalt.add_child(_setz_drehen)
 	for fenster: Bauteile.Fenster in [_fenster, _bauen, _setzen]:
@@ -502,6 +507,13 @@ func entwickelt(bereich: int, stufe: int) -> void:
 		text = Daten.t("Developed: %s. Choose for each blob from level 5", "Entwickelt: %s. Wähle je Blob ab Stufe 5") % Daten.bereich(bereich)
 	elif bereich >= Daten.U0:
 		text = Daten.t("Developed: %s %d. Click a building to add it", "Entwickelt: %s %d. Klick ein Gebäude an und setz es an") % [Daten.bereich(bereich), stufe]
+	elif bereich == Daten.GRABEN:
+		text = Daten.t("Digging level %d: faster and cheaper", "Graben Stufe %d: schneller und günstiger") % stufe
+		for g in Daten.GESTEIN:
+			if g.ab == stufe:
+				text += Daten.t(", and now through %s", ", und jetzt auch durch %s") % Daten.t(g.name[0].to_lower(), g.name[1])
+		if Daten.bagger(stufe) > Daten.bagger(stufe - 1):
+			text += Daten.t(". %d rocks at once", ". %d Felsen gleichzeitig") % Daten.bagger(stufe)
 	elif bereich == 3:
 		text = Daten.t("All lines are now stronger: level %d", "Alle Leitungen sind jetzt stärker: Stufe %d") % stufe
 	elif bereich == 2:
@@ -515,6 +527,7 @@ func entwickelt(bereich: int, stufe: int) -> void:
 func fertig_zeigen() -> void:
 	var konto: RefCounted = welt.konto
 	var alle: Array[int] = konto.liste()
+	alle.erase(Daten.W_NR)   # Die Welt ist eine Zusatzkarte, sie steht in keiner Reihe
 	var platz := alle.find(konto.aktiv)
 	var runde: int = konto.runde
 	var naechste := -1
@@ -603,13 +616,13 @@ func karten_zeigen(runde: int) -> void:
 	var hier_knopf: Control = null
 	var davor := -1
 	for i: int in konto.liste():
-		if i == Daten.L_AB or i == 0:
-			var gruppe := Bauteile.text_label(Daten.t("Reach core level 10 on each", "Auf jeder zählt Kern-Stufe 10") if i == 0 else Daten.t("New here?", "Neu hier?"), 18, GOLD)
+		if i == Daten.L_AB or i == 0 or i == Daten.W_NR:
+			var gruppe := Bauteile.text_label(Daten.t("Extra map, one large world", "Zusatzkarte, eine große Welt") if i == Daten.W_NR else Daten.t("Reach core level 10 on each", "Auf jeder zählt Kern-Stufe 10") if i == 0 else Daten.t("New here?", "Neu hier?"), 18, GOLD)
 			gruppe.add_theme_font_override("font", _fett)
 			_welten.inhalt.add_child(gruppe)
 		var knopf := _karte_knopf(i, davor)
 		davor = i
-		if i == konto.aktiv and runde == konto.runde:
+		if i == konto.aktiv and (runde == konto.runde or i == Daten.W_NR):
 			hier_knopf = knopf
 	_welten.show()
 	_welten.rolle.custom_minimum_size.y = _wurzel.size.y - 160.0
@@ -626,7 +639,7 @@ func _karte_knopf(i: int, davor: int) -> Control:
 	var runde := _welten_runde
 	var o := Daten.land(i)
 	var k: Dictionary = konto.eintrag(i, runde)
-	var hier: bool = i == konto.aktiv and runde == konto.runde and not welt.titel
+	var hier: bool = i == konto.aktiv and (runde == konto.runde or i == Daten.W_NR) and not welt.titel
 	var knopf := Bauteile.Knopf.new(func() -> void:
 		if k.stufe == 0 and not hier:
 			_karten_schliessen()
@@ -661,7 +674,7 @@ func _karte_knopf(i: int, davor: int) -> Control:
 			menue_zu()
 			welt.karte_spielen(i, runde), Color("3f7d58"))
 		spielen.name = "spielen"
-		spielen.zeigen([[Daten.t("Keep playing", "Weiterspielen") if hier else (Daten.t("Play again", "Noch einmal spielen") if i >= Daten.L_AB and k.fertig else Daten.t("Play", "Spielen"))]])
+		spielen.zeigen([[Daten.t("Keep playing", "Weiterspielen") if hier else (Daten.t("Play again", "Noch einmal spielen") if i >= Daten.L_AB and i != Daten.W_NR and k.fertig else Daten.t("Play", "Spielen"))]])
 		var sicher := _welten_neu == i and Time.get_ticks_msec() < _welten_bis
 		var neu := Bauteile.Knopf.new(func() -> void:
 			if _welten_neu == i and Time.get_ticks_msec() < _welten_bis:
@@ -860,7 +873,7 @@ func _process(delta: float) -> void:
 	if _bauen.visible:
 		_bauen_zeigen(netz)
 		_bauen.anpassen(platz)
-	_setzen.visible = welt.modus.get("art") == "setzen"
+	_setzen.visible = not welt.modus.is_empty()
 	if _setzen.visible:
 		_setzen_zeigen(netz)
 		_setzen.anpassen(platz)
@@ -870,7 +883,33 @@ func _process(delta: float) -> void:
 		_fenster.anpassen(platz)
 
 
+func _graben_zeigen(netz: Netz) -> void:
+	var felder: Array = welt.modus.zellen.keys().filter(func(feld: Vector2) -> bool: return netz.gestein.has(feld))
+	var preis := Daten.leer()
+	var dauer := 0.0
+	var arten := {}
+	for feld: Vector2 in felder:
+		preis = Daten.plus(preis, netz.grab_preis(feld))
+		dauer += netz.grab_dauer(feld)
+		arten[netz.gestein[feld]] = true
+	dauer /= (1.0 + netz.waerme) * clampi(felder.size(), 1, Daten.bagger(netz.tech[Daten.GRABEN]))
+	var nummern := arten.keys()
+	nummern.sort()
+	_setzen.titel.text = Daten.t("Dig out 1 rock", "1 Felsen ausgraben") if felder.size() == 1 else Daten.t("Dig out %d rocks", "%d Felsen ausgraben") % felder.size()
+	_grab_info.text = Daten.t("Click rocks or swipe across them.", "Klick Felsen an oder streich darüber.")
+	if not felder.is_empty():
+		_grab_info.text = ", ".join(nummern.map(func(h: int) -> String: return Daten.t(Daten.GESTEIN[h].name[0], Daten.GESTEIN[h].name[1]))) \
+			+ ". " + Daten.t("Takes about", "Dauert etwa") + " " + Daten.dauer(dauer) + (Daten.t(". Paid rock by rock.", ". Bezahlt wird Fels für Fels.") if felder.size() > 1 else ".")
+	_setz_bauen.disabled = felder.is_empty()
+	_setz_bauen.zeigen([[Daten.t("Dig", "Graben")] + _preis(netz, preis)])
+	_setz_drehen.hide()
+
+
 func _setzen_zeigen(netz: Netz) -> void:
+	_grab_info.visible = welt.modus.art == "graben"
+	if _grab_info.visible:
+		_graben_zeigen(netz)
+		return
 	var preis: Array[float] = welt.setz_preis()
 	_setzen.titel.text = Daten.bereich(Daten.U0 + welt.modus.anbau) if welt.modus.has("anbau") else _art_name(welt.modus.bau)
 	_setz_bauen.disabled = not netz.bezahlbar(preis) or welt.modus.has("zug")
@@ -890,6 +929,8 @@ func _hinweis_text(netz: Netz) -> String:
 		return Daten.t("Drag the part along the line, or click Build if it is already right.", "Zieh das Teil an der Leitung entlang oder klick auf Bauen, wenn es schon richtig liegt.")
 	if welt.modus.get("wandelt"):
 		return Daten.t("Drag it to a green dot and turn it as you like, then click Convert. Its lines come along.", "Zieh es auf einen grünen Punkt, dreh es, wie du magst, und klick dann auf Umbauen. Die Leitungen kommen mit.")
+	if welt.modus.get("art") == "graben":
+		return ""
 	if not welt.modus.is_empty():
 		return Daten.t("Drag it to where you want it, or click Build if it is already right.", "Zieh es dorthin, wo es stehen soll, oder klick auf Bauen, wenn es schon richtig liegt.")
 	var blobs := netz.blobs.values()
@@ -899,7 +940,11 @@ func _hinweis_text(netz: Netz) -> String:
 	_ziele = blobs.filter(func(b: Netz.Blob) -> bool: return not b.verbunden())
 	if _ziele:
 		return Daten.t("Grey blobs are not connected to the core. Drag a line to them.", "Graue Blobs sind nicht mit dem Kern verbunden. Zieh eine Leitung zu ihnen.")
+	if netz.welt() and blobs.size() >= 3 and netz.graben.is_empty() and netz.grab_plan.is_empty() and netz.freie.size() < 6:
+		return Daten.t("Solid rock all around. Click a rock or swipe across several to dig. Coloured specks show what lies behind.", "Ringsum ist alles Fels. Klick einen Felsen an oder streich über mehrere, um zu graben. Farbige Splitter verraten, was dahinter liegt.")
 	if netz.kern.stufe == 1 and not gibt.call(func(b: Netz.Blob) -> bool: return b.roh == Daten.KRISTALL):
+		if netz.welt():
+			return Daten.t("You need crystal. Look for blue specks in the rock and dig towards them.", "Du brauchst Kristall. Such blaue Splitter im Fels und grab dich dorthin.")
 		if blobs.size() < 6:
 			return Daten.t("Collect more: drag from the core, or drag on from a collector to the next deposit. A switch then appears in its line.", "Sammle mehr: Zieh vom Kern oder von einem Sammler weiter zum nächsten Vorkommen. In seiner Leitung entsteht dann eine Weiche.")
 		return Daten.t("Drag further than a line reaches, and nodes appear in between. That gets you to the blue crystals.", "Zieh weiter, als eine Leitung reicht, dann entstehen Knoten dazwischen. So erreichst du die blauen Kristalle.")
@@ -958,6 +1003,8 @@ func _hinweis_text(netz: Netz) -> String:
 	if netz.kern.stufe >= 2 and netz.gibt_bau(Daten.FORSCHER) and netz.zentren(Daten.FORSCHER).is_empty():
 		return Daten.t("Build a development center. It makes all your lines and switches stronger at once.", "Bau ein Entwicklungszentrum. Es macht alle deine Leitungen und Weichen auf einmal stärker.")
 	if netz.kern.stufe >= 2 and netz.sicht.is_empty():
+		if netz.welt():
+			return Daten.t("A watchtower looks through the rock. Then you know where digging pays off.", "Ein Spähturm blickt durch den Fels. Dann weißt du, wohin sich das Graben lohnt.")
 		return Daten.t("A watchtower near the edge clears the fog. Rich deposits are hidden there.", "Ein Spähturm am Rand lichtet den Nebel. Dort liegen ergiebige Vorkommen.")
 	return ""
 

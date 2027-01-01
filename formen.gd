@@ -58,6 +58,12 @@ static func fels(m: Vector2, form_nr: int, mal := 1.0) -> PackedVector2Array:
 	return rand
 
 
+## Spitzhacke
+static func hacke(flaeche: CanvasItem, m: Vector2, s: float) -> void:
+	flaeche.draw_line(m + Vector2(-5, 6) * s, m + Vector2(4, -4) * s, Color("e8f0f5"), 3.0 * s, true)
+	flaeche.draw_arc(m + Vector2(-1, 1) * s, 9.0 * s, -1.35, -0.2, 12, Color("e8f0f5"), 3.6 * s, true)
+
+
 static func rohstoff(flaeche: CanvasItem, art: int, m: Vector2, r: float, farbe: Color) -> void:
 	if Bilder.malen(flaeche, Bilder.ROHSTOFF + art, m, r, farbe):
 		return

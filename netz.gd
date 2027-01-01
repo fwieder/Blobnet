@@ -8,6 +8,7 @@ signal gewachsen(blob: Blob)
 signal gekippt(blob: Blob)
 signal entwickelt(bereich: int, stufe: int)
 signal gewonnen
+signal freigelegt(vorkommen: int, felder: int)   ## Ein Fels ist weg: so viele Vorkommen und Felder sind neu zu sehen
 
 const UNENDLICH := INF
 const M32 := 0xFFFFFFFF
@@ -195,6 +196,12 @@ var fertig := false
 var kern: Blob
 var vorkommen: Dictionary[Vector2, Vorkommen] = {}
 var felsen: Dictionary[Vector2, bool] = {}
+var gestein: Dictionary[Vector2, int] = {}    ## nur in der Welt: Haerte je Fels, Nummer in Daten.GESTEIN
+var graben: Array[Dictionary] = []            ## Felsen, an denen gerade gegraben wird: {feld, rest, dauer, preis}
+var grab_plan: Array[Vector2] = []            ## und die danach
+var freie: Array[Vector2] = []                ## alles, was schon weggegraben ist
+var offen: Dictionary[Vector2, bool] = {}     ## Felder, die vom Kern aus frei liegen
+var hell: Dictionary[Vector2, bool] = {}      ## dazu der Rand drumherum, das sieht man
 var blobs: Dictionary[Vector2, Blob] = {}
 var leitungen: Array[Leitung] = []
 var sicht: Dictionary[Vector2, float] = {}    ## Spaehturm-Feld -> Radius
@@ -231,6 +238,9 @@ func _init(karten_samen := 0, schwierigkeit := 0, karte := 0) -> void:
 	kern = neuer_blob(Vector2.ZERO, Daten.KERN)
 	if land.has("aufgaben"):
 		_level_start()
+	elif welt():
+		_welt_erzeugen()
+		_lichten(Vector2.ZERO)
 	else:
 		_karte_erzeugen()
 	wege()
@@ -397,6 +407,179 @@ func _karte_erzeugen() -> void:
 			brocken -= 1
 
 
+# --- Die Welt: alles ist Fels ---------------------------------------------
+
+func welt() -> bool:
+	return land.has("welt")
+
+
+## Faktor auf alle Zeiten
+func zeit_mal() -> float:
+	return Daten.ZEIT if welt() else 1.0
+
+
+## Frei sind nur der Platz um den Kern, die Vorkommen und ein paar Hoehlen.
+func _welt_erzeugen() -> void:
+	_zufall = _i32(samen)
+	var p1 := _zufallszahl() * 6.28
+	var p2 := _zufallszahl() * 6.28
+	for gruppe in Daten.W_VORK:
+		var von: float = gruppe[2]
+		var bis: float = gruppe[3]
+		var fehlen: int = gruppe[1]
+		var versuch := 0
+		while fehlen > 0 and versuch < 5000:
+			var feld := _zufallsfeld(von, bis)
+			var weit := abstand(feld, Vector2.ZERO)
+			var luecke := 4.0 if versuch < 2500 else 2.3
+			versuch += 1
+			if weit < von - 0.2 or weit > bis + 0.2 or _vorkommen_nahe(feld, luecke):
+				continue
+			var v := Vorkommen.new()
+			v.feld = feld
+			v.art = gruppe[0]
+			v.reich = von >= Daten.W_REICH
+			v.voll = floorf(Daten.RESERVE[v.art] * (Daten.AUSSEN if v.reich else 1.0) * float(Daten.SCHWER[0].reserve) + 0.5)
+			v.rest = v.voll
+			vorkommen[feld] = v
+			fehlen -= 1
+	var hohl: Dictionary[Vector2, bool] = {}
+	var nr := 0
+	for feld: Vector2 in vorkommen:
+		if nr % 3 == 0 and abstand(feld, Vector2.ZERO) > 7.0:
+			_hoehle(hohl, feld, int(6.0 + _zufallszahl() * 9.0))
+		nr += 1
+	for i in 16:
+		var winkel := _zufallszahl() * 6.283
+		var d := 8.0 + _zufallszahl() * 27.0
+		_hoehle(hohl, Vector2(floorf(cos(winkel) * d + 0.5) + 0.0, floorf(sin(winkel) * d + 0.5) + 0.0), int(6.0 + _zufallszahl() * 12.0))
+	var rand := int(Daten.RADIUS)
+	for x in range(-rand, rand + 1):
+		for y in range(-rand, rand + 1):
+			var feld := Vector2(x, y)
+			var d := abstand(feld, Vector2.ZERO)
+			if d > Daten.RADIUS or d <= 2.4 or vorkommen.has(feld) or hohl.has(feld):
+				continue
+			var q := d + minf(2.5, maxf(0.0, d - 7.0) * 0.5) * (sin(x * 0.55 + p1) * cos(y * 0.47 + p2) + 0.35 * (_zufallszahl() - 0.5))
+			felsen[feld] = true
+			gestein[feld] = Daten.G_GRENZE.filter(func(g: float) -> bool: return q >= g).size()
+
+
+func _hoehle(hohl: Dictionary[Vector2, bool], feld: Vector2, laenge: int) -> void:
+	for i in laenge:
+		var weit := abstand(feld, Vector2.ZERO)
+		if weit > 5.5 and weit < Daten.RADIUS - 2.0:
+			for dazu: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2(0, 1)]:
+				hohl[feld + dazu] = true
+		if _zufallszahl() < 0.5:
+			feld.x += 1.0 if _zufallszahl() < 0.5 else -1.0
+		else:
+			feld.y += 1.0 if _zufallszahl() < 0.5 else -1.0
+
+
+## Breitet das Licht von einem freien Feld weiter aus.
+func _lichten(start: Vector2) -> void:
+	offen[start] = true
+	hell[start] = true
+	var liste: Array[Vector2] = [start]
+	while not liste.is_empty():
+		var mitte: Vector2 = liste.pop_back()
+		for i in range(-1, 2):
+			for j in range(-1, 2):
+				var feld := mitte + Vector2(i, j)
+				if abstand(feld, Vector2.ZERO) > Daten.RADIUS:
+					continue
+				hell[feld] = true
+				if not offen.has(feld) and not felsen.has(feld):
+					offen[feld] = true
+					liste.append(feld)
+	sicht_version += 1
+
+
+func am_freien(feld: Vector2) -> bool:
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			if offen.has(feld + Vector2(i, j)):
+				return true
+	return false
+
+
+func grab_preis(feld: Vector2) -> Array[float]:
+	return Daten.mal(Daten.GESTEIN[gestein[feld]].preis, pow(Daten.G_BILLIG, tech[Daten.GRABEN] - 1))
+
+
+func grab_dauer(feld: Vector2) -> float:
+	return Daten.GESTEIN[gestein[feld]].dauer * zeit_mal() / pow(Daten.G_TEMPO, tech[Daten.GRABEN] - 1)
+
+
+## Leer, wenn man diesen Fels ausgraben kann, "-" wenn dort keiner zu sehen ist
+func grab_fehler(feld: Vector2) -> String:
+	if not welt() or not gestein.has(feld) or not sichtbar(feld):
+		return "-"
+	var g: Dictionary = Daten.GESTEIN[gestein[feld]]
+	if tech[Daten.GRABEN] >= g.ab:
+		return ""
+	return Daten.t("%s is too hard. It needs digging level %d, from a development center.", "%s ist zu hart. Dafür brauchst du Graben Stufe %d aus einem Entwicklungszentrum.") % [Daten.t(g.name[0], g.name[1]), g.ab]
+
+
+func wird_gegraben(feld: Vector2) -> bool:
+	return grab_plan.has(feld) or graben.any(func(g: Dictionary) -> bool: return g.feld == feld)
+
+
+func grabe(felder: Array) -> bool:
+	var ging := false
+	for feld: Vector2 in felder:
+		if grab_fehler(feld) == "" and not wird_gegraben(feld):
+			grab_plan.append(feld)
+			ging = true
+	return ging
+
+
+func grab_weg(feld: Vector2) -> bool:
+	if grab_plan.has(feld):
+		grab_plan.erase(feld)
+		return true
+	for g in graben:
+		if g.feld == feld:
+			vorrat = Daten.plus(vorrat, g.preis)
+			graben.erase(g)
+			return true
+	return false
+
+
+func _fels_weg(feld: Vector2) -> void:
+	felsen.erase(feld)
+	gestein.erase(feld)
+	freie.append(feld)
+	_raster = {}
+
+
+func _graben(delta: float) -> void:
+	for g: Dictionary in graben.duplicate():
+		g.rest -= delta * (1.0 + waerme)
+		if g.rest > 0.0:
+			continue
+		graben.erase(g)
+		var zu_sehen := func() -> int: return vorkommen.keys().filter(sichtbar).size()
+		var gesehen: int = zu_sehen.call()
+		var felder := hell.size()
+		_fels_weg(g.feld)
+		if am_freien(g.feld):
+			_lichten(g.feld)
+		freigelegt.emit(zu_sehen.call() - gesehen, hell.size() - felder)
+	while graben.size() < Daten.bagger(tech[Daten.GRABEN]):   # Der Reihe nach. Was noch ganz im Fels steckt, wartet auf seine Nachbarn.
+		var i := grab_plan.find_custom(func(feld: Vector2) -> bool: return felsen.has(feld) and am_freien(feld) and grab_fehler(feld) == "")
+		if i < 0:
+			return
+		var feld := grab_plan[i]
+		var preis := grab_preis(feld)
+		if not bezahlbar(preis):
+			return
+		_zahlen(preis)
+		grab_plan.remove_at(i)
+		graben.append({"feld": feld, "rest": grab_dauer(feld), "dauer": grab_dauer(feld), "preis": preis})
+
+
 func _vorkommen_nahe(feld: Vector2, luecke: float) -> bool:
 	for anderes in vorkommen:
 		if abstand(anderes, feld) < luecke:
@@ -405,7 +588,7 @@ func _vorkommen_nahe(feld: Vector2, luecke: float) -> bool:
 
 
 func sichtbar(feld: Vector2) -> bool:
-	if abstand(feld, Vector2.ZERO) <= land.sicht:
+	if hell.has(runden(feld)) if welt() else abstand(feld, Vector2.ZERO) <= land.sicht:
 		return true
 	for turm in sicht:
 		if abstand(feld, turm) <= sicht[turm]:
@@ -1069,7 +1252,7 @@ func granulat_ertrag(_blob: Blob) -> float:
 
 
 func bau_dauer(stufe: int) -> float:
-	return Daten.BAU_DAUER[stufe - 1]
+	return Daten.BAU_DAUER[stufe - 1] * zeit_mal()
 
 
 ## Schickt der Sammler seinen Rohstoff gerade ins Feuer? Dieselbe Regel wie in _beste_leitung
@@ -1081,7 +1264,7 @@ func zum_feuer(blob: Blob) -> bool:
 
 ## Pakete pro Sekunde eines Sammlers
 func ertrag(blob: Blob) -> float:
-	var wert := Daten.SAMMELN[blob.stufe - 1] * blob.schub * (blob.sog if zum_feuer(blob) else 1.0)
+	var wert := Daten.SAMMELN[blob.stufe - 1] / zeit_mal() * blob.schub * (blob.sog if zum_feuer(blob) else 1.0)
 	if blob.vorkommen.reich:
 		wert *= Daten.REICH
 	wert *= 1.0 + 0.25 * blob.up[3]
@@ -1099,11 +1282,11 @@ func granulat(blob: Blob) -> float:
 
 
 func ofen_tempo(blob: Blob) -> float:
-	return Daten.O_TEMPO[blob.stufe - 1] * blob.schub * (1.6 if blob.spez == 1 else 1.0)
+	return Daten.O_TEMPO[blob.stufe - 1] / zeit_mal() * blob.schub * (1.6 if blob.spez == 1 else 1.0)
 
 
 func fabrik_tempo(blob: Blob) -> float:
-	return Daten.FABRIK_TEMPO[blob.stufe - 1] * blob.schub \
+	return Daten.FABRIK_TEMPO[blob.stufe - 1] / zeit_mal() * blob.schub \
 		* (Daten.GIESSEREI_FAKTOR if blob.ist_giesserei() else 1.0) \
 		* (1.6 if blob.spez == 1 else 1.0) * (1.0 + 0.25 * blob.up[5])
 
@@ -1602,9 +1785,10 @@ func _auf_leitung(feld: Vector2, ohne: Blob = null) -> bool:
 
 
 func _fels_im_weg(a: Vector2, b: Vector2) -> bool:
-	for feld in felsen:
-		if punkt_abstand(feld, a, b) < 0.55:
-			return true
+	for x in range(ceili(minf(a.x, b.x) - 0.55), floori(maxf(a.x, b.x) + 0.55) + 1):
+		for y in range(ceili(minf(a.y, b.y) - 0.55), floori(maxf(a.y, b.y) + 0.55) + 1):
+			if felsen.has(Vector2(x, y)) and punkt_abstand(Vector2(x, y), a, b) < 0.55:
+				return true
 	return false
 
 
@@ -1779,7 +1963,7 @@ func _feld_fehler(feld: Vector2) -> String:
 	if abstand(feld, Vector2.ZERO) > Daten.RADIUS:
 		return Daten.t("The map ends here", "Hier endet die Karte")
 	if not sichtbar(feld):
-		return Daten.t("Hidden in fog, build a watchtower", "Im Nebel, bau einen Spähturm")
+		return Daten.t("You cannot see this spot yet", "Diesen Ort siehst du noch nicht") if welt() else Daten.t("Hidden in fog, build a watchtower", "Im Nebel, bau einen Spähturm")
 	return ""
 
 
@@ -2219,7 +2403,7 @@ func ist_entwickelt(ding: RefCounted) -> bool:
 
 ## Leer, wenn der Bereich fertig ist. Sonst: stufe, ab, preis, dauer, belegt
 func angebot(i: int, zentrum: Blob, davor := 0) -> Dictionary:
-	if i == Daten.FABRIK_PORTS or i == Daten.LAENGE or (i >= Daten.ERSTES_GEBAEUDE and i < Daten.U0 and not Daten.BAU.has(i - 3)) or (i >= Daten.U0 and Daten.UPS[i - Daten.U0].a.is_empty()):
+	if i == Daten.FABRIK_PORTS or (i == Daten.GRABEN and not welt()) or (i >= Daten.ERSTES_GEBAEUDE and i < Daten.U0 and not Daten.BAU.has(i - 3)) or (i >= Daten.U0 and Daten.UPS[i - Daten.U0].a.is_empty()):
 		return {}
 	var laeuft := blobs.values().any(func(b: Blob) -> bool: return b.projekt.get("i", -1) == i)
 	if i >= Daten.U0:
@@ -2229,7 +2413,7 @@ func angebot(i: int, zentrum: Blob, davor := 0) -> Dictionary:
 			return {}
 		return {"stufe": level + 1, "ab": int(Daten.UPS[u].ab[level]), "belegt": laeuft,
 			"preis": _passend(_up_kosten(u, Daten.UF_FAKTOR * pow(Daten.UF_MEHR, level) * (0.7 if zentrum.spez == 1 else 1.0))),
-			"dauer": 120.0 if u >= Daten.U_KAUF else Daten.UF_DAUER[level]}
+			"dauer": (120.0 if u >= Daten.U_KAUF else Daten.UF_DAUER[level]) * zeit_mal()}
 	var stufe := tech[i] + davor
 	if i == 0 or i == 4 or stufe >= Daten.bereich_max(i) or not gibt_forschung(i):
 		return {}
@@ -2245,6 +2429,10 @@ func angebot(i: int, zentrum: Blob, davor := 0) -> Dictionary:
 		a.ab = Daten.stufe_ab(i, stufe + 1)
 		a.preis = Daten.mische(Daten.P_LEITUNG if i == 3 else Daten.P_WEICHEN, stufe, (Daten.L_FAKTOR if i == 3 else Daten.W_FAKTOR) * sparen)
 		a.dauer = Daten.E_DAUER[stufe - 1]
+	elif i == Daten.GRABEN:
+		a.ab = Daten.stufe_ab(i, stufe + 1)
+		a.preis = Daten.mische(Daten.P_GRABEN, stufe, Daten.G_FAKTOR * sparen)
+		a.dauer = Daten.E_DAUER[stufe - 1]
 	elif i == Daten.WEICHE + 3:
 		a.ab = Daten.stufe_ab(i, stufe + 1)
 		a.preis = Daten.mal(Daten.V_FORSCH[stufe - 1], sparen)
@@ -2259,7 +2447,7 @@ func angebot(i: int, zentrum: Blob, davor := 0) -> Dictionary:
 				a.preis = mindestens
 		a.ab = Daten.stufe_ab(i, stufe + 1)
 		a.dauer = Daten.E_DAUER[stufe - 1] * (Daten.E_DAUER_GEBAEUDE if gebaeude else 1.0)
-	a.dauer *= schnell
+	a.dauer *= schnell * zeit_mal()
 	_passend(a.preis)
 	return a
 
@@ -2598,13 +2786,15 @@ func schritt(delta: float) -> void:
 
 
 func _teilschritt(delta: float) -> void:
+	if not graben.is_empty() or not grab_plan.is_empty():
+		_graben(delta)
 	zeit += delta
 	_folge_uhr += delta
 	if _folge_uhr >= 0.5:
 		_folge_uhr = 0.0
 		_folgen()
 	if vorrat[Daten.MOOS] < fassungsvermoegen():
-		vorrat[Daten.MOOS] += 0.3 * delta   # Damit man nie ganz feststeckt
+		vorrat[Daten.MOOS] += 0.3 * delta / zeit_mal()   # Damit man nie ganz feststeckt
 	for leitung in leitungen:
 		leitung.pause = maxf(leitung.pause - delta, -0.05)
 		if leitung.pakete.is_empty():
@@ -2691,7 +2881,7 @@ func _waerme_messen() -> void:
 			blob.brand[r] += (blob.feuer[r] / _messzeit - blob.brand[r]) * 0.3
 			blob.feuer[r] = 0.0
 			blob.glut += blob.brand[r]
-			if blob.brand[r] > 0.1 and blob.bau.is_empty() and blob.verbunden():
+			if blob.brand[r] > 0.1 / zeit_mal() and blob.bau.is_empty() and blob.verbunden():
 				je[r] = maxf(je[r], waerme_von(blob, r))
 	waerme = 0.0
 	for r in Daten.ARTEN:
@@ -3034,7 +3224,10 @@ func als_text() -> String:
 	for l in leitungen:
 		leitung_liste.append([l.a.feld.x, l.a.feld.y, l.b.feld.x, l.b.feld.y, l.stufe, l.bezahlt, l.portal, l.zu, l.k, l.ia, l.ib, l.folge,
 			l.pakete.map(func(p: Paket) -> Array: return [p.inhalt, int(p.nach == l.b), p.s])])
-	return JSON.stringify({"version": 17, "up": up, "samen": samen, "schwer": schwer, "welche": welche, "lern": lern, "zeit": zeit, "vorrat": vorrat,
+	var paar := func(feld: Vector2) -> Array: return [feld.x, feld.y]
+	return JSON.stringify({"version": 17, "frei": freie.map(paar), "grab_plan": grab_plan.map(paar),
+		"graben": graben.map(func(g: Dictionary) -> Array: return [g.feld.x, g.feld.y, g.rest, g.dauer, g.preis]),
+		"up": up, "samen": samen, "schwer": schwer, "welche": welche, "lern": lern, "zeit": zeit, "vorrat": vorrat,
 		"rate": rate, "tech": tech, "reste": reste,
 		"sicht": turm_liste, "blobs": blob_liste, "leitungen": leitung_liste})
 
@@ -3160,6 +3353,16 @@ static func aus_text(text: String) -> Netz:
 		blob.anteil = b.get("anteil", 1.0)
 		blob.dreh = int(b.get("dreh", 0))
 		blob.klein = b.get("klein", false)
+	if netz.welt():
+		for feld: Array in daten.get("frei", []):
+			netz._fels_weg(Vector2(feld[0], feld[1]))
+		netz.offen.clear()
+		netz.hell.clear()
+		netz._lichten(Vector2.ZERO)
+		for feld: Array in daten.get("grab_plan", []):
+			netz.grab_plan.append(Vector2(feld[0], feld[1]))
+		for g: Array in daten.get("graben", []):
+			netz.graben.append({"feld": Vector2(g[0], g[1]), "rest": g[2], "dauer": g[3], "preis": Daten.voll(g[4])})
 	netz.sicht.clear()
 	for turm: Array in daten.sicht:
 		netz.sicht[Vector2(turm[0], turm[1])] = turm[2]

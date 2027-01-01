@@ -54,6 +54,7 @@ var _sicht_gezeigt := -1
 var _schrift: Font = preload("res://schrift/nunito-latin-800-normal.woff2")
 var _felsen := Node2D.new()
 var _nebel := Node2D.new()
+var _boden := Node2D.new()         ## nur in der Welt: der Boden, soweit man ihn sieht
 var _leitungen := Node2D.new()     ## wird nur neu gezeichnet, wenn sich an den Leitungen etwas aendert
 var _oben := Node2D.new()
 var _straenge := {}               ## Leitung -> [Kennzeichen, Ecken, Punkte, Farben]
@@ -68,7 +69,9 @@ var _fern := false                ## weit herausgezoomt: Einzelheiten, die man n
 
 func _ready() -> void:
 	kamera.rand = Daten.RADIUS * FELD
-	for ebene: Node2D in [_felsen, _nebel, _leitungen, _oben]:
+	_boden.show_behind_parent = true
+	_boden.draw.connect(_boden_malen)
+	for ebene: Node2D in [_boden, _felsen, _nebel, _leitungen, _oben]:
 		add_child(ebene)
 	_felsen.draw.connect(_felsen_malen)
 	_nebel.draw.connect(func() -> void:
@@ -133,16 +136,19 @@ func zum_titel() -> void:
 	_vergessen()
 	_undo = ""
 	_titelbild()
+	_boden.queue_redraw()
 	_felsen.queue_redraw()
 	anzeige.sprache_zeigen()
 
 
 ## Eine Karte von vorn. Die Schwierigkeit kommt aus der Runde.
 func neues_spiel(karte: int, runde: int, samen := -1) -> void:
+	if karte == Daten.W_NR:
+		runde = 0
 	_titel_weg()
 	konto.aktiv = karte
 	konto.runde = runde
-	if karte >= Daten.L_AB:
+	if karte >= Daten.L_AB and karte != Daten.W_NR:
 		samen = 1
 	beginnen(Netz.new(samen if samen >= 0 else randi() % 1000000, runde, karte))
 	speichern()
@@ -155,10 +161,12 @@ func _karte_laden(karte: int, runde: int) -> Netz:
 
 ## Angefangen geht eine Karte weiter, geschafft faengt das Tutorial von vorn an.
 func karte_spielen(karte: int, runde: int) -> void:
+	if karte == Daten.W_NR:
+		runde = 0
 	var hier := karte == konto.aktiv and runde == konto.runde
 	if hier and not titel:
 		return
-	var nochmal: bool = karte >= Daten.L_AB and konto.eintrag(karte, runde).fertig and not hier
+	var nochmal: bool = karte >= Daten.L_AB and karte != Daten.W_NR and konto.eintrag(karte, runde).fertig and not hier
 	var anderes := (spielstand if hier else _karte_laden(karte, runde)) if not nochmal else null
 	if anderes == null:
 		neues_spiel(karte, runde)
@@ -190,7 +198,10 @@ func _konto_pruefen(delta: float) -> void:
 		_karte_fertig(k)
 		klang.geraeusch("ziel")
 		speichern()
-		anzeige.fertig_zeigen()
+		if netz.welt():
+			anzeige.melden(Daten.t("%s is done!", "%s ist geschafft!") % Daten.karten_name(konto.aktiv), GOLD, 9.0)
+		else:
+			anzeige.fertig_zeigen()
 
 
 func _karte_fertig(k: Dictionary) -> void:
@@ -253,6 +264,12 @@ func beginnen(neues: Netz, neue_ansicht := true) -> void:
 			anzeige.melden(Daten.t("%s deposit is empty and now a cavern. The core holds +%s", "%s-Vorkommen ist leer und jetzt eine Kaverne. Der Kern fasst +%s")
 				% [Daten.roh(blob.roh), Daten.kurz(netz.volumen(blob))], Color("ffd65c"), 5.0))
 	netz.entwickelt.connect(anzeige.entwickelt)
+	netz.freigelegt.connect(func(neu_da: int, felder: int) -> void:
+		klang.geraeusch("ziel" if neu_da > 0 else "ab")
+		if neu_da > 0:
+			anzeige.melden(Daten.t("%d deposits found", "%d Vorkommen gefunden") % neu_da if neu_da > 1 else Daten.t("Deposit found", "Vorkommen gefunden"), GOLD, 3.0)
+		elif felder > 14:
+			anzeige.melden(Daten.t("You broke into a cave", "Du bist auf eine Höhle gestoßen"), GOLD, 3.0))
 	netz.entwickelt.connect(func(_bereich: int, _stufe: int) -> void: klang.geraeusch("forsch"))
 
 
@@ -368,7 +385,10 @@ func _nebel_setzen() -> void:
 	loecher.resize(64)
 	_nebel.material.set_shader_parameter("loecher", loecher)
 	_nebel.material.set_shader_parameter("anzahl", anzahl)
-	_nebel.visible = not titel
+	_nebel.visible = not titel and not netz.welt()
+	_boden.queue_redraw()
+	if netz.welt():
+		_felsen.queue_redraw()
 
 
 # --- Titelbild ------------------------------------------------------------
@@ -566,6 +586,8 @@ func _loslassen() -> void:
 	var gezogen := _zieht()
 	var feld := _ziel_feld() if quelle else Vector2.ZERO
 	_quelle = null
+	if modus.get("art") == "graben":
+		return
 	if modus.get("art") == "setzen":
 		if modus.has("zug"):
 			anzeige.melden(Daten.t("No room there", "Dort ist kein Platz"))
@@ -581,6 +603,8 @@ func _loslassen() -> void:
 	elif _gezogen <= 5.0:
 		auswahl = _leitung_unter_maus()
 		tipp_ort = _maus_feld()
+		if auswahl == null and _fels_bei(tipp_ort) != Vector2.INF:
+			_grab_start(_fels_bei(tipp_ort))
 
 
 ## Was das Loslassen gerade bewirken wuerde: Leitung, automatische Weiche oder Kette aus Knoten. Bleibt, bis sich Ziel oder Netz aendern.
@@ -767,6 +791,9 @@ func _anbau_fertig() -> void:
 
 
 func setzen_fertig() -> void:
+	if modus.get("art") == "graben":
+		grab_fertig()
+		return
 	if modus.has("anbau"):
 		_anbau_fertig()
 		return
@@ -872,13 +899,71 @@ func schieben_starten() -> void:
 	auswahl = null
 
 
+# --- Graben: Felsen anklicken oder darueberstreichen, dann bestaetigen ------
+
+## Sichtbarer Fels unter der Maus, sonst Vector2.INF
+func _fels_bei(ort: Vector2) -> Vector2:
+	var feld := Netz.runden(ort)
+	return feld if netz.welt() and netz.gestein.has(feld) and netz.sichtbar(feld) else Vector2.INF
+
+
+func _grab_merken(feld: Vector2, an: bool) -> void:
+	if not an:
+		modus.zellen.erase(feld)
+		return
+	if modus.zellen.has(feld) or netz.wird_gegraben(feld):
+		return
+	var grund := netz.grab_fehler(feld)
+	if grund == "":
+		modus.zellen[feld] = true
+	elif grund != "-" and modus.get("fehler") != grund:
+		modus.fehler = grund
+		anzeige.melden(grund, anzeige.ROT, 4.0)
+
+
+func _grab_start(feld: Vector2) -> void:
+	if netz.wird_gegraben(feld):
+		tun(func() -> bool: return netz.grab_weg(feld))
+		anzeige.melden(Daten.t("No longer being dug", "Wird nicht mehr gegraben"), GOLD, 1.8)
+		return
+	modus = {"art": "graben", "zellen": {}}
+	auswahl = null
+	_grab_merken(feld, true)
+	if modus.zellen.is_empty():
+		modus = {}
+
+
+func grab_fertig() -> void:
+	var felder: Array = modus.zellen.keys()
+	felder.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+	modus = {}
+	tun(func() -> bool: return netz.grabe(felder))
+
+
 func _griff_unter_maus() -> bool:
+	if modus.art == "graben":
+		var feld := _fels_bei(_maus_feld())
+		if feld == Vector2.INF:
+			return false
+		modus.an = not modus.zellen.has(feld)
+		modus.zuletzt = _maus_feld()
+		_grab_merken(feld, modus.an)
+		return true
 	modus.fass = modus.ort - _maus_feld()   # Irgendein Feld anfassen, der Abstand zum Anker bleibt
 	var z := _setz_felder(modus.ort)
 	return z[_naechstes_feld(z)].distance_to(_maus_feld()) < maxf(0.6, 22.0 / FELD / kamera.zoom.x)
 
 
 func _griff_ziehen() -> void:
+	if modus.art == "graben":
+		var ziel := _maus_feld()
+		var teile := maxi(1, ceili(ziel.distance_to(modus.zuletzt) / 0.4))
+		for i in range(1, teile + 1):
+			var feld := _fels_bei(modus.zuletzt.lerp(ziel, float(i) / teile))
+			if feld != Vector2.INF:
+				_grab_merken(feld, modus.an)
+		modus.zuletzt = ziel
+		return
 	var ort: Vector2 = _maus_feld() + modus.fass
 	var naechstes := Vector2.INF
 	for feld: Vector2 in modus.felder:
@@ -1045,7 +1130,7 @@ func _draw() -> void:
 				draw_line(Vector2(i * FELD, -halb), Vector2(i * FELD, halb), farbe, 1.2 / kamera.zoom.x)
 				draw_line(Vector2(-halb, i * FELD), Vector2(halb, i * FELD), farbe, 1.2 / kamera.zoom.x)
 	for v: Netz.Vorkommen in netz.vorkommen.values():
-		if _bild.has_point(v.feld * FELD):
+		if _bild.has_point(v.feld * FELD) and (titel or not netz.welt() or netz.sichtbar(v.feld)):
 			_vorkommen_malen(v)
 
 
@@ -1065,8 +1150,70 @@ func _vorkommen_malen(v: Netz.Vorkommen) -> void:
 		Formen.rohstoff(self, v.art, stelle, (3.5 + i % 3) * (1.4 if v.reich else 1.0), Color(farbe, glanz))
 
 
+## Der Boden der Welt: hell, was vom Kern aus frei liegt und was ein Spaehturm zeigt, alles andere bleibt dunkel.
+func _boden_malen() -> void:
+	if titel or not netz.welt():
+		return
+	_boden.draw_circle(Vector2.ZERO, (Daten.RADIUS + 400.0) * FELD, Color("0a0d12"))
+	for stufe: Array in [[0.95, Color("121821")], [0.78, Color("1b232d")]]:
+		for turm in netz.sicht:
+			_boden.draw_circle(turm * FELD, (netz.sicht[turm] + stufe[0] - 0.3) * FELD, stufe[1], true, -1.0, true)
+		for feld in netz.hell:
+			Formen.kreis(_boden, feld * FELD, stufe[0] * FELD, stufe[1])
+
+
+## Gestein der Welt: nur was man sieht. Farbige Splitter verraten, welches Vorkommen dahinter liegt.
+func _gestein_malen() -> void:
+	var tief := netz.vorkommen.values().filter(func(v: Netz.Vorkommen) -> bool: return not netz.sichtbar(v.feld))
+	for feld in netz.gestein:
+		if not netz.sichtbar(feld):
+			continue
+		var haerte := netz.gestein[feld]
+		var v := posmod(int(feld.x) * 31 + int(feld.y) * 17, 4)
+		var ort := feld * FELD
+		var h := FELD / 2.0 + 1.5
+		var z := func(i: int) -> float: return sin(v * 7.1 + i * 3.7) * 4.0
+		var rand := PackedVector2Array([Vector2(-h + z.call(1), -h + 6), Vector2(-h + 8, -h + z.call(2) * 0.4), Vector2(h - 7, -h + z.call(3) * 0.4), Vector2(h, -h + 8 + z.call(4)),
+			Vector2(h + z.call(5) * 0.3, h - 8), Vector2(h - 9, h), Vector2(-h + 6, h + z.call(6) * 0.3), Vector2(-h, h - 7)])
+		var farben: Array = Daten.GESTEIN[haerte].farben
+		_felsen.draw_colored_polygon(Transform2D(0.0, ort) * rand, farben[0].lerp(Color.BLACK, 0.3))
+		_felsen.draw_colored_polygon(Transform2D(0.0, Vector2(0.9, 0.9), 0.0, ort - Vector2(0, 1)) * rand, farben[0])
+		_felsen.draw_colored_polygon(PackedVector2Array([ort + Vector2(-h * 0.72, -h * 0.62), ort + Vector2(h * (0.1 + v * 0.12), -h * 0.72), ort + Vector2(h * (-0.1 + v * 0.1), -h * 0.12), ort + Vector2(-h * 0.5, h * (0.05 + v * 0.07))]), Color(farben[1], 0.8))
+		_felsen.draw_colored_polygon(PackedVector2Array([ort + Vector2(h * 0.2, h * 0.1), ort + Vector2(h * 0.7, h * (-0.1 + v * 0.06)), ort + Vector2(h * 0.55, h * 0.6)]), Color(farben[1], 0.35))
+		if haerte == 4:
+			_felsen.draw_polyline(PackedVector2Array([ort + Vector2(-h, h) * 0.5, ort + Vector2(0, h * 0.1), ort + Vector2(h * 0.6, -h * 0.5)]), Color("a585ff"), 1.6, true)
+		for s: Netz.Vorkommen in tief:
+			if Netz.abstand(s.feld, feld) < 3.1:
+				for i in 4:
+					Formen.kreis(_felsen, ort + Vector2.from_angle(feld.x * 5.0 + feld.y * 3.0 + i * 2.2) * (4.0 + i * 4.5), 3.6 - i * 0.5, Color(Daten.FARBEN[s.art], 0.95))
+				break
+
+
+## Was zum Graben vorgemerkt ist, und wie weit die Arbeit ist
+func _graben_malen() -> void:
+	var gemerkt: Array = netz.grab_plan + (modus.zellen.keys() if modus.get("art") == "graben" else [])
+	for feld: Vector2 in gemerkt:
+		var o := feld * FELD
+		var h := FELD * 0.4
+		var ecken := [o + Vector2(-h, -h), o + Vector2(h, -h), o + Vector2(h, h), o + Vector2(-h, h)]
+		for i in 4:
+			_oben.draw_dashed_line(ecken[i], ecken[(i + 1) % 4], GOLD, 2.5, 7.0, true, true)
+	for g in netz.graben:
+		var o: Vector2 = g.feld * FELD
+		Formen.kreis(_oben, o, FELD * 0.34, Color(DUNKEL, 0.55))
+		_oben.draw_arc(o, FELD * 0.27, 0, TAU, 32, Color(1, 1, 1, 0.18), 5.0, true)
+		_oben.draw_arc(o, FELD * 0.27, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - g.rest / g.dauer), 32, GOLD, 5.0, true)
+		_oben.draw_set_transform(o, sin(_uhr * 7.0 + g.feld.x) * 0.35)
+		Formen.hacke(_oben, Vector2.ZERO, 1.0)
+		_oben.draw_set_transform(Vector2.ZERO)
+
+
 ## Kantige Brocken mit einer Lichtseite; wird nur einmal je Karte gezeichnet.
 func _felsen_malen() -> void:
+	if netz.welt():
+		if not titel:
+			_gestein_malen()
+		return
 	for feld in netz.felsen:
 		var ort := feld * FELD
 		var form := posmod(int(feld.x) * 31 + int(feld.y) * 17, 7)
@@ -1081,6 +1228,8 @@ func _felsen_malen() -> void:
 # --- Netz -----------------------------------------------------------------
 
 func _netz_malen() -> void:
+	if netz.welt() and not titel:
+		_graben_malen()
 	var zu_sehen := netz.leitungen.filter(func(l: Netz.Leitung) -> bool:
 		return _bild.intersects(Rect2(l.pa * FELD, Vector2.ZERO).expand(l.pb * FELD).grow(1.0)))
 	for leitung: Netz.Leitung in zu_sehen:
@@ -1099,7 +1248,7 @@ func _netz_malen() -> void:
 	elif auswahl is Netz.Leitung and not auswahl.portal:
 		_enden_malen(auswahl)
 	if not modus.is_empty():
-		for feld: Vector2 in modus.felder:
+		for feld: Vector2 in modus.get("felder", []):
 			Formen.kreis(_oben, feld * FELD, 7.0, Color(Daten.FARBEN[Daten.MOOS], 0.75))
 	if modus.get("art") == "setzen":
 		_setzen_malen()

@@ -4,6 +4,14 @@ A calm network-building game in English and German. Test version, work in progre
 **Android:** open the same link in Chrome and install it from the menu.
 **Computer:** download the file for your system below, unpack it and read `HOW_TO_PLAY.txt`.
 
+### New in 0.3
+
+- **The world, a new extra map.** One large map of solid rock. At first you only see a small cavity around the core, and you dig your way out from there.
+- **Digging:** tap a rock or swipe across several, then confirm. Coloured specks show which deposit lies behind, and there are hidden caves. Watchtowers look through the rock.
+- Five kinds of rock get harder the further out you go. Develop “Digging” in a development center to get through them, faster, cheaper and several at once.
+- Everything takes twice as long there, and production is half as fast. It is meant for coming back to.
+- The seven maps, the tutorial and all saved games stay as they were.
+
 ### New in 0.2.1
 
 - Fixed: on iPhones the game could freeze after a while, and the menus were missing after the next start. It ran out of memory for its pictures. Saved games were not affected.
@@ -27,6 +35,14 @@ Ein ruhiges Aufbauspiel um Netzwerke, auf Englisch und Deutsch. Testversion, noc
 **iPhone und iPad:** **https://fwieder.github.io/Blobnet/** in Safari öffnen, auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. Danach startet es wie eine App und läuft auch offline.
 **Android:** denselben Link in Chrome öffnen und über das Menü installieren.
 **Computer:** unten die Datei für dein System herunterladen, entpacken und `HOW_TO_PLAY.txt` lesen.
+
+### Neu in 0.3
+
+- **Die Welt, eine neue Zusatzkarte.** Eine große Karte ganz aus Fels. Am Anfang siehst du nur einen kleinen Hohlraum um den Kern, und von dort gräbst du dich frei.
+- **Graben:** Tippe einen Felsen an oder streich über mehrere, dann bestätigen. Farbige Splitter verraten, welches Vorkommen dahinter liegt, und es gibt versteckte Höhlen. Spähtürme blicken durch den Fels.
+- Fünf Gesteine werden nach außen immer härter. Entwickle „Graben“ in einem Entwicklungszentrum, dann kommst du hindurch, schneller, günstiger und an mehreren Stellen zugleich.
+- Dort dauert alles doppelt so lange, und Produktionen laufen halb so schnell. Die Karte ist zum Wiederkommen gedacht.
+- Die sieben Karten, das Tutorial und alle Spielstände bleiben, wie sie waren.
 
 ### Neu in 0.2.1
 

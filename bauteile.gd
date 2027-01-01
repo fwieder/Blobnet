@@ -34,14 +34,21 @@ class Bild extends Control:
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	static func _graben_kasten() -> StyleBoxFlat:
+		var kasten := StyleBoxFlat.new()
+		kasten.bg_color = Daten.GESTEIN[1].farben[0]
+		kasten.set_corner_radius_all(8)
+		return kasten
+
 	func _draw() -> void:
-		if bereich == 3 or bereich == Daten.LAENGE:
+		if bereich == Daten.GRABEN:
+			draw_style_box(_graben_kasten(), Rect2(Vector2(4, 4), size - Vector2(8, 8)))
+			Formen.hacke(self, size / 2.0, 1.5)
+			return
+		if bereich == 3:
 			var a := size / 2.0 + Vector2(-13, 13)
 			var b := size / 2.0 + Vector2(13, -13)
-			draw_line(a, b, Color("6fa5bb"), 11.0 if bereich == 3 else 5.0, true)
-			if bereich == Daten.LAENGE:
-				draw_polyline(PackedVector2Array([a + Vector2(0, -10), a, a + Vector2(10, 0)]), HELL, 4.0, true)
-				draw_polyline(PackedVector2Array([b + Vector2(0, 10), b, b + Vector2(-10, 0)]), HELL, 4.0, true)
+			draw_line(a, b, Color("6fa5bb"), 11.0, true)
 			return
 		var farbe: Color = Daten.FARBEN[0] if bereich == 1 else (Color("ffd65c") if art == Daten.KERN else Daten.BAU[art].farbe)
 		if bereich == 0 and Daten.FORM.has(art):   # Kleine Form

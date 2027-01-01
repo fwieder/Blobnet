@@ -9,7 +9,7 @@ It then starts like an app, works offline and saves by itself.
 **Play on a computer:** download the latest version under [Releases](https://github.com/fwieder/Blobnet/releases) (Windows, Mac, Linux),
 or open the project in Godot 4.8 and press F5.
 
-An optional tutorial explains the basics, then there are seven big maps up to core level 10. Finishing all seven unlocks the next difficulty.
+An optional tutorial explains the basics, then there are seven big maps up to core level 10. Finishing all seven unlocks the next difficulty. “The world” is an extra map without difficulties: solid rock all around, and you dig your way out.
 
 ## Controls on a computer
 

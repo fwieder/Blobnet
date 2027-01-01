@@ -20,7 +20,7 @@ func _init() -> void:
 ## Alle Kartennummern in der Reihenfolge, in der man sie spielt
 static func liste() -> Array[int]:
 	var alle: Array[int] = []
-	alle.assign(range(Daten.L_AB, Daten.L_AB + Daten.LEVEL.size()) + range(Daten.KARTEN.size()))
+	alle.assign(range(Daten.L_AB, Daten.L_AB + Daten.LEVEL.size()) + [Daten.W_NR] + range(Daten.KARTEN.size()))
 	return alle
 
 
@@ -59,7 +59,7 @@ static func spielstand(karte: int, r: int) -> String:
 
 
 func eintrag(i := aktiv, r := runde) -> Dictionary:
-	return runden[r][i]
+	return runden[0 if i == Daten.W_NR else r][i]   # Die Welt gehoert zu keiner Runde
 
 
 ## Zaehlt nur die Karten, das Tutorial ist freiwillig.

@@ -32,7 +32,7 @@ h2{margin:0;font-size:19px;font-weight:800}
 #werte{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 14px;font-size:15px}
 #werte dt{color:var(--matt)}#werte dd{margin:0;text-align:right}
 .reihe{display:flex;gap:8px}
-#ausbau,#setzja{flex:1;background:#3f7d58;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding-block:8px}
+#grabinfo{margin:0;color:var(--matt);font-size:15px}#ausbau,#setzja{flex:1;background:#3f7d58;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding-block:8px}
 #ausbau:disabled,#setzja:disabled{background:var(--knopf);opacity:1;color:var(--matt)}
 .preis{display:inline-flex;align-items:center;gap:5px}.preis img{width:18px;height:18px}img{-webkit-touch-callout:none;-webkit-user-drag:none}.fehlt{color:var(--rot)}
 #hinweis.weiter{pointer-events:auto;cursor:pointer;background:var(--knopf);display:flex;align-items:center;justify-content:center;gap:12px}#hinweis.weiter::after{content:'';flex:none;width:9px;height:9px;margin-right:3px;border:solid var(--gold);border-width:3px 3px 0 0;transform:rotate(45deg)}#hinweis[hidden]{display:none}#hinweis{background:var(--karte);border-radius:14px;padding:10px 14px;text-align:center;font-size:15px;text-wrap:balance}
@@ -127,7 +127,7 @@ padding:calc(env(safe-area-inset-top,0px) + 12px) max(12px,env(safe-area-inset-r
     <div class="reiter" id="baureiter"></div><div id="bauliste"></div>
   </section>
   <section id="setzen" hidden>
-    <h2 id="setztitel"></h2><button id="setzja"></button>
+    <h2 id="setztitel"></h2><p id="grabinfo" hidden></p><button id="setzja"></button>
     <div class="reihe"><button id="setzdrehen" data-de="Drehen" data-en="Rotate">Rotate</button><button id="setznein" data-de="Abbrechen" data-en="Cancel">Cancel</button></div>
   </section>
 </div>
@@ -194,11 +194,12 @@ const SAMMLER_PREIS=[[15],[40],[50,30],[0,60,40]];
 // Kosten: [Moos, Kristall, Glut, Aether, Harz, Plasma]
 // Ausbau-Grundpreis je Stufe (ab der 10. nur Leitungen). PROFIL verteilt ihn auf Rohstoffe:
 // [Rohstoff, ab Stufe, bis Stufe, Anteil]. So braucht jedes Bauteil etwas anderes.
-const GRUND=[25,70,120,200,480,950,1700,3000,5200,5200,5400,5600,5800,6000],LEITUNG=-1,WEICHEN=-5,LAENGE=-6,SAMMLER_ART=100;
+const GRUND=[25,70,120,200,480,950,1700,3000,5200,5200,5400,5600,5800,6000],LEITUNG=-1,WEICHEN=-5,LAENGE=-6,GRABEN=-7,SAMMLER_ART=100;
 const PROFIL={
   [LEITUNG]:[[0,1,9,.7],[1,2,9,.5],[2,5,9,.3],[6,5,9,.15],[7,9,9,.05]],
   [WEICHEN]:[[0,1,9,.7],[1,2,9,.6],[2,4,9,.2],[6,6,9,.12]],
   [LAENGE]:[[1,1,9,.8],[2,2,9,.5],[3,3,9,.4]],
+  [GRABEN]:[[0,1,9,.8],[1,1,9,.5],[2,3,9,.4],[3,5,9,.25],[6,6,9,.12]],
   [KNOTEN]:[[0,1,9,.7],[1,2,9,.4],[6,6,9,.15]],
   [SAMMLER]:[[0,1,9,.5],[1,2,9,.5],[2,3,9,.4],[3,5,9,.25]],
   [SAMMLER_ART+0]:[[0,1,2,.7],[1,2,9,.7],[6,6,9,.1]],
@@ -248,17 +249,29 @@ const KARTEN=[
   {name:["Sea of fog", "Nebelmeer"],info:["You only see your surroundings. Watchtowers show the way", "Du siehst nur deine Umgebung. Spähtürme zeigen den Weg"],kosten:1.25,fels:1,weit:1,sicht:13,reserve:1,wenig:-1},
   {name:["Thin veins", "Dünne Adern"],info:["Deposits hold less than half. Without loops you run dry", "Vorkommen enthalten nicht einmal die Hälfte. Ohne Kreisläufe geht dir alles aus"],kosten:1.3,fels:1,weit:1,sicht:23,reserve:0.45,wenig:-1},
   {name:["Everything at once", "Alles auf einmal"],info:["Rock, long ways, fog and thin veins", "Fels, weite Wege, Nebel und dünne Adern"],kosten:1.5,fels:1.8,weit:1.2,sicht:16,reserve:0.6,wenig:-1}];
+// Die Welt, Nummer W_NR: eine Zusatzkarte ohne Schwierigkeit. Alles ist Fels, man graebt sich vom Kern aus frei
+const W_NR=200,WELT={name:['The world','Die Welt'],info:["Solid rock in every direction. Dig your way out","Fels in allen Richtungen. Grab dich frei"],welt:true,kosten:1,fels:1,weit:1,sicht:2.6,reserve:1,wenig:-1};
+// Vorkommen der Welt: [Rohstoff, Anzahl, von, bis]. Ab W_REICH sind sie ergiebig. Wer HOEHLEN hat, liegt in einem Hohlraum.
+const W_VORK=[[0,2,3,3.3],[0,2,5,7],[1,2,4.6,6.4],[2,3,8.5,12.5],[0,4,8,15],[1,4,9,16],[3,4,14,19],[2,4,15,22],[0,5,17,27],[1,5,17,27],[3,4,20,28],[0,5,28,37],[1,6,28,37],[2,6,28,37],[3,6,29,37]],W_REICH=27;
+// Gestein von innen nach aussen: Name, noetige Grabstufe, Preis, Sekunden, Farben
+const GESTEIN=[
+  {name:['Loose rock','Lockeres Gestein'],ab:1,preis:[8],dauer:6,f:['#4a4339','#6b6152']},
+  {name:['Stone','Stein'],ab:2,preis:[25,15],dauer:20,f:['#36434f','#566a7b']},
+  {name:['Granite','Granit'],ab:4,preis:[70,60,30],dauer:60,f:['#4b3a42','#7a5f69']},
+  {name:['Basalt','Basalt'],ab:6,preis:[180,160,90,50],dauer:180,f:['#232a3f','#414d72']},
+  {name:['Obsidian','Obsidian'],ab:8,preis:[450,420,260,150,25],dauer:480,f:['#1b1428','#55407f']}];
+const G_GRENZE=[9,16,23,31],G_TEMPO=1.35,G_BILLIG=.93,BAGGER=st=>1+(st>=3)+(st>=5)+(st>=7)+(st>=9),G_FAKTOR=3;
 // Das Tutorial: fest angelegt, mit eigenen Zielen
 // hat = Rohstoffe, die es gibt; erlaubt = baubare Teile; forsch = Forschungsbereiche; preise = Kern-Stufen; sauber = Fabriken machen keine Schlacke
 // aufgaben: art und Werte siehe lernWert, t = Ziel, x = Tipp, zug = zeigt das Ziehen von Feld zu Feld, ort = Feld, das leuchtet, ziel = Bauteil, das leuchtet
 const L_AUSBAU=.6,L_FORSCH=.5,L_AB=100,L_RESERVE=[1,.75,.55],L_KOSTEN=[1,1.2,1.35],LEVEL=[
   {name:["Tutorial","Tutorial"],info:["The basics in about ten minutes","Die Grundlagen in etwa zehn Minuten"],hat:[0,1,4],sicht:11,kern:1,vorrat:[90],tech:{},erlaubt:[2,3,23,7,4,18,19,21],forsch:[1,3,2,10,7,21,24],preise:{1:[80],2:[180,90],3:[300,220,0,0,50]},sauber:0,vork:[[3,-2,0,300],[-3,-2,0,2500],[-3,2,0,2500],[1,3,0,2500],[5,2,0,2500],[7,-2,1,2500],[3,-6,1,2500],[-7,0,1,2500],[-7,-4,0,2500],[-2,6,1,2500]],felsen:[[5,-5],[6,-5],[8,1],[8,2],[-5,4],[-6,4],[4,6],[5,6],[-1,-5],[-2,-5]],aufgaben:[{art:"sammler",r:0,n:1,zug:[0,0,3,-2],t:["Connect the core to moss","Verbinde den Kern mit Moos"],x:["Drag from the yellow core to a green deposit.","Zieh vom gelben Kern auf ein grünes Vorkommen."]},{art:"kern",n:2,ort:[0,0],t:["Core level 2","Kern auf Stufe 2"],x:["Tap the core and choose “Upgrade” once you have enough moss. More collectors bring it in faster.","Tippe den Kern an und wähle „Ausbauen“, sobald das Moos reicht. Mit mehr Sammlern geht es schneller."]},{art:"sammler",r:0,n:5,t:["Dig at five moss deposits","Grab an fünf Moos-Vorkommen"],x:["The core has 4 connections, a collector only 1. Just drag on from a collector or from the full core to the next deposit: a switch appears in the line by itself.","Der Kern hat 4 Anschlüsse, ein Sammler nur einen. Zieh einfach von einem Sammler oder vom vollen Kern weiter zum nächsten Vorkommen: In der Leitung entsteht von selbst eine Weiche."]},{art:"sammler",r:1,n:2,t:["Bring in crystal from two deposits","Hol Kristall von zwei Vorkommen"],x:["Drag further than a line reaches, and nodes in between build themselves. Lines must not cross.","Zieh weiter, als eine Leitung reicht, dann entstehen Knoten dazwischen von selbst. Leitungen dürfen sich nicht kreuzen."]},{art:"tech",i:1,n:2,ziel:3,t:["Research collectors level 2","Erforsche Sammler Stufe 2"],x:["Drag to an empty cell and build a research center. Tap it to choose what to research. After that, tap your collectors and upgrade them.","Zieh auf ein leeres Feld und bau ein Forschungszentrum. Tippe es an, um auszuwählen, was erforscht wird. Danach tippst du deine Sammler an und baust sie aus."]},{art:"tech",i:3,n:2,ziel:23,t:["Develop lines level 2","Entwickle Leitungen Stufe 2"],x:["Build a green development center and develop “Lines” there. That makes every line stronger, faster and longer at once.","Bau ein grünes Entwicklungszentrum und entwickle dort „Leitungen“. Das macht alle Leitungen auf einmal stärker, schneller und länger."]},{art:"kern",n:3,ort:[0,0],t:["Core level 3","Kern auf Stufe 3"],x:["Red means bottleneck: more arrives than can pass on. For a red switch, develop “Switch throughput”. For a red line, develop “Lines” or lay a second one.","Rot heißt Engpass: Es kommt mehr an, als weiter kann. Ist eine Weiche rot, entwickle „Weichen-Durchsatz“. Ist eine Leitung rot, entwickle „Leitungen“ oder leg eine zweite."]},{art:"vorrat",r:4,n:15,t:["Collect 15 resin","Sammle 15 Harz"],x:["Research the resin factory. It has one way in and one way out: join moss and crystal with a switch, lead one line into the factory and one from it to the core.","Erforsche die Harzfabrik. Sie hat einen Eingang und einen Ausgang: Führ Moos und Kristall mit einer Weiche zusammen, dann eine Leitung in die Fabrik und eine von ihr zum Kern."]},{art:"schlacke",n:1,t:["Get rid of the slag","Werde die Schlacke los"],x:["Factories make slag, and full of it they stop. Research the slag works, then drag from the factory to an empty cell and build it there. The brown pipe has its own connection.","Fabriken machen Schlacke, und voll davon bleiben sie stehen. Erforsche die Aufbereitung, zieh dann von der Fabrik auf ein leeres Feld und bau sie dort. Das braune Rohr hat einen eigenen Anschluss."]},{art:"durch",n:1,t:["Lead a line on through a cavern","Führ eine Leitung durch eine Kaverne weiter"],x:["An empty deposit becomes a cavern: it gives the core room, gets a second connection and passes on any amount. The small moss deposit in the northeast runs dry first. Drag on from there.","Ein leeres Vorkommen wird zur Kaverne: Sie gibt dem Kern Platz, bekommt einen zweiten Anschluss und leitet unbegrenzt weiter. Das kleine Moos-Vorkommen im Nordosten ist zuerst leer. Zieh von dort weiter."]},{art:"kern",n:4,ort:[0,0],t:["Core level 4","Kern auf Stufe 4"],x:["Everything you need for the big maps you know now. There, the goal is core level 10.","Alles, was du für die großen Karten brauchst, kennst du jetzt. Dort ist Kern-Stufe 10 das Ziel."]}],kosten:1,fels:0,weit:1,reserve:1,wenig:-1}];
-const landVon=i=>i>=L_AB?LEVEL[i-L_AB]:KARTEN[i];
+const landVon=i=>i===W_NR?WELT:i>=L_AB?LEVEL[i-L_AB]:KARTEN[i];
 // Eine Runde sind alle Karten auf einer Schwierigkeit. Die naechste Runde oeffnet sich, wenn alle grossen Karten geschafft sind.
 const leereRunde=()=>({karten:KARTEN.map(()=>({stufe:0,zeit:0,fertig:false})),level:LEVEL.map(()=>({stufe:0,zeit:0,fertig:false}))});
-const leeresKonto=()=>({runden:SCHWER.map(leereRunde),runde:0,aktiv:L_AB});
+const leeresKonto=()=>({runden:SCHWER.map(leereRunde),runde:0,aktiv:L_AB,welt:{stufe:0,zeit:0,fertig:false}});
 // Eintrag zu einer Karte oder, ab L_AB, zum Tutorial
-const eintrag=(k,i,r=k.runde)=>i>=L_AB?k.runden[r].level[i-L_AB]:k.runden[r].karten[i];
+const eintrag=(k,i,r=k.runde)=>i===W_NR?k.welt:i>=L_AB?k.runden[r].level[i-L_AB]:k.runden[r].karten[i];
 // Das Tutorial ist freiwillig und immer offen. Jede grosse Karte wird durch die davor frei.
 const karteFrei=(k,i,r=k.runde)=>{const o=k.runden[r],x=o.karten;return x[i].stufe>0||x[i].fertig||!i||x[i-1].fertig};
 const rundeFrei=(k,r)=>!r||k.runden[r-1].karten.every(x=>x.fertig);
@@ -314,15 +327,15 @@ const BAU={
   [OFEN]:{ab:2,preis:[120,60],name:['Slag works','Aufbereitung'],info:['Turns slag from factories into granulate, which refills deposits. Works only with slag pipes and has 3 connections, later up to 5','Macht aus der Schlacke der Fabriken Granulat, das Vorkommen auffüllt. Arbeitet nur mit Schlackerohren und hat 3 Anschlüsse, später bis zu 5'],farbe:'#e0705a'},
   [GIESSEREI]:{ab:4,preis:[500,400,200,60,60],name:['Alloy foundry','Legierungsgießerei'],info:['Makes alloy from resin and glass. Each ingredient needs its own line','Macht Legierung aus Harz und Glas. Jede Zutat braucht ihre eigene Leitung'],farbe:'#9fb4c9'},
   [NOVAGIESSEREI]:{ab:6,preis:[1400,1200,800,500,150,120,80,80],name:['Nova foundry','Novagießerei'],info:['Makes nova from plasma and alloy. Each ingredient needs its own line','Macht Nova aus Plasma und Legierung. Jede Zutat braucht ihre eigene Leitung'],farbe:'#d9daba'},
-  [TURM]:{ab:2,preis:[200,80,20],name:['Watchtower','Spähturm'],info:['Clears the fog and reveals rich deposits','Lichtet den Nebel und zeigt ergiebige Vorkommen'],farbe:'#b9ecff'},
+  [TURM]:{ab:2,preis:[200,80,20],name:['Watchtower','Spähturm'],info:['Clears the fog and reveals rich deposits. In the world it looks through the rock','Lichtet den Nebel und zeigt ergiebige Vorkommen. In der Welt blickt er durch den Fels'],farbe:'#b9ecff'},
   [WEICHE]:{ab:1,preis:[35],name:['Switch','Weiche'],info:['Branches your network: 3 connections at first, up to 5 at higher levels','Verzweigt dein Netz: anfangs 3 Anschlüsse, auf höheren Stufen bis zu 5'],farbe:'#8fa6ff'},
   [PRESSE]:{ab:3,preis:[150,120,60],name:['Press','Presse'],info:['Packs several packets into one to relieve lines','Packt mehrere Pakete in eines und entlastet Leitungen'],farbe:'#e8bda6'},
   [PORTAL]:{ab:4,preis:[500,400,300,150],name:['Portal','Portal'],info:['Two portals link distant places without a line','Zwei Portale verbinden ferne Orte ohne Leitung'],farbe:'#7f7bff'},
 };
 // Entwicklung: Bereiche in dieser Reihenfolge
 // 0 Kern und 4 sind unbenutzt, ab 7 folgt je Gebaeude ein eigener Bereich (Art + 3). Stufe 0 = noch nicht erforscht.
-const BER=[['Core','Kern'],['Collectors','Sammler'],['Switch throughput','Weichen-Durchsatz'],['Lines','Leitungen'],['',''],['Line length','Leitungslänge'],['Factory connections','Fabrik-Anschlüsse']];
-const GEBAEUDE=[FORSCHER,BRENNER,WEICHE,FABRIK,OFEN,TURM,GLASFABRIK,PRESSE,PLASMAFABRIK,GIESSEREI,NOVAGIESSEREI],FORSCH=[1,3,2,...GEBAEUDE.map(a=>a+3)],T_ANZAHL=27;
+const BER=[['Core','Kern'],['Collectors','Sammler'],['Switch throughput','Weichen-Durchsatz'],['Lines','Leitungen'],['',''],['Digging','Graben'],['Factory connections','Fabrik-Anschlüsse']];
+const GEBAEUDE=[FORSCHER,BRENNER,WEICHE,FABRIK,OFEN,TURM,GLASFABRIK,PRESSE,PLASMAFABRIK,GIESSEREI,NOVAGIESSEREI],FORSCH=[1,5,3,2,...GEBAEUDE.map(a=>a+3)],T_ANZAHL=27;
 // Gebaeude und ihre Stufen erforscht das Forschungszentrum. Leitungen, Weichen-Durchsatz und Upgrades kommen aus dem Entwicklungszentrum.
 const ort_=i=>i>=U0||i===2||i===3||i===5||i===6||i===DURCHLASS+3?FORSCHER:LABOR;
 // Noetige Kern-Stufe, um eine Stufe zu entwickeln
@@ -331,7 +344,7 @@ const BEREICHE=i=>i>=U0?L(...UPS[i-U0].name):i>6?L(...BAU[i-3].name):L(...BER[i]
 function maxStufe(art){return art===WEICHE?3:art===DURCHLASS?1:MAX}   // Die Stufe einer Weiche zaehlt nur fuer ihre Anschluesse
 // Reiter in Bauauswahl und Entwicklungszentrum: a = Gebaeude, f = weitere Forschung
 const GRUPPEN=[{name:['Network','Netz'],a:[KNOTEN,WEICHE,PRESSE],f:[3,2]},{name:['Base','Basis'],a:[LABOR,FORSCHER,BRENNER],f:[]},
-  {name:['Resources','Rohstoffe'],a:[TURM],f:[1]},{name:['Factories','Fabriken'],a:[FABRIK,GLASFABRIK,PLASMAFABRIK,GIESSEREI,NOVAGIESSEREI,OFEN,SKNOTEN],f:[]}];
+  {name:['Resources','Rohstoffe'],a:[TURM],f:[5,1]},{name:['Factories','Fabriken'],a:[FABRIK,GLASFABRIK,PLASMAFABRIK,GIESSEREI,NOVAGIESSEREI,OFEN,SKNOTEN],f:[]}];
 const gruppe=i=>i>=U0?UPS[i-U0].g:GRUPPEN.findIndex(g=>g.f.includes(i)||i>6&&g.a.includes(i-3));
 // Nachschlagewerk: [Art, englisch, deutsch], -1 = Leitung
 // Welche Felder ein Gebaeude belegt, vom Anker aus. An den Anker gehen alle Leitungen. Was fehlt, belegt ein Feld.
@@ -346,7 +359,7 @@ const LEXIKON=[
   [PRESSE,"Squeezes several packets of the same resource into one. A pressed packet takes up only one place on a line. The press itself always keeps up with its lines. Put it in front of a long, crowded line.","Drückt mehrere Pakete desselben Rohstoffs zu einem zusammen. Ein gepresstes Paket braucht auf der Leitung nur einen Platz. Die Presse selbst hält immer mit ihren Leitungen mit. Setz sie vor eine lange, volle Leitung."],
   [LABOR,"Researches new buildings and higher levels, one topic at a time. Tap more topics, or the same one again, to queue them. Many levels need a certain core level first. Several centers work in parallel on different topics, but each further one costs twice as much.","Erforscht neue Gebäude und höhere Stufen, immer ein Thema auf einmal. Tippe weitere Themen an, auch dasselbe noch einmal, dann warten sie in der Reihe. Viele Stufen brauchen erst eine bestimmte Kern-Stufe. Mehrere Zentren arbeiten parallel an verschiedenen Themen, jedes weitere kostet aber doppelt so viel."],
   [FORSCHER,"Makes your whole network stronger: “Lines” raises capacity, speed and reach of all lines at once, “Switch throughput” does the same for all switches. From core level 3 it also develops add-ons: faster digging, faster factories, better yield or more slag. An add-on is one cell big and becomes part of the building you put it on. Lines can also connect to it. Each building can have every add-on once, and you raise its level separately. Specialisations come from here, too.","Macht dein ganzes Netz stärker: „Leitungen“ erhöht Durchsatz, Tempo und Reichweite aller Leitungen auf einmal, „Weichen-Durchsatz“ tut dasselbe für alle Weichen. Ab Kern-Stufe 3 entwickelt es auch Anbauten: schnelleres Fördern, schnellere Fabriken, bessere Ausbeute oder mehr Schlacke. Ein Anbau ist ein Feld groß und wird Teil des Gebäudes, an das du ihn setzt. Auch Leitungen kannst du an ihn legen. Jedes Gebäude kann jeden Anbau einmal haben, und du levelst ihn einzeln. Auch Spezialisierungen kommen von hier."],
-  [TURM,"Clears the fog around it. The deposits out there give twice as much and last five times as long. You can build only where you can see.","Lichtet den Nebel um sich herum. Die Vorkommen dort draußen geben doppelt so viel und halten fünfmal so lange. Bauen kannst du nur, wo du etwas siehst."],
+  [TURM,"Clears the fog around it. In the world it looks through the rock instead and shows deposits and caves. The deposits out there give twice as much and last five times as long. You can build only where you can see.","Lichtet den Nebel um sich herum. In der Welt blickt er stattdessen durch den Fels und zeigt Vorkommen und Höhlen. Die Vorkommen dort draußen geben doppelt so viel und halten fünfmal so lange. Bauen kannst du nur, wo du etwas siehst."],
   [OFEN,"Turns slag into granulate. Factories make slag along with their product, but only while they are working. Lead it here through a slag pipe. A factory full of slag stops until it can get rid of some. From core level 3, granulate refills deposits: every piece adds 1. One factory makes enough for four collectors of its level. Two of them cover what the factory needs, the other two are pure gain. The emptiest deposit is served first. Built cleanly, the loop then runs forever. Granulate that nobody needs piles up: First the slag works stops, then the factory. A burner connected with a slag pipe takes the surplus.","Macht aus Schlacke Granulat. Fabriken machen neben ihrem Produkt auch Schlacke, aber nur, solange sie arbeiten. Leite sie durch ein Schlackerohr hierher. Eine Fabrik voller Schlacke steht, bis sie wieder welche loswird. Ab Kern-Stufe 3 füllt Granulat Vorkommen wieder auf, jedes Stück um 1. Eine Fabrik macht genug für vier Sammler ihrer Stufe. Zwei davon decken, was die Fabrik braucht, die anderen zwei sind reiner Gewinn. Das leerste Vorkommen kommt zuerst dran. Sauber gebaut läuft der Kreis dann endlos. Granulat, das keiner braucht, staut sich: Erst steht die Aufbereitung, dann die Fabrik. Ein Verbrenner an einem Schlackerohr nimmt den Überschuss."],
   [SKNOTEN,"Slag and granulate only travel through slag pipes, never through normal lines. Every line that touches a slag works or a slag node is a slag pipe. Pipes and lines cannot cross each other. Pipes never use up normal connections: each factory has an extra one for a pipe, and collectors take as many pipes as you like. So a pipe can run on from one collector to the next, with a slag node in between. It has as many connections as the level of your lines allows.","Schlacke und Granulat fließen nur durch Schlackerohre, nie durch normale Leitungen. Jede Leitung an einer Aufbereitung oder einem Schlackeknoten ist ein Schlackerohr. Rohre und Leitungen dürfen sich nicht kreuzen. Rohre belegen nie einen normalen Anschluss: Jede Fabrik hat dafür einen eigenen, und an Sammler passen beliebig viele Rohre. Ein Rohr kann also von einem Sammler zum nächsten weiterlaufen, mit einem Schlackeknoten dazwischen. Wie viele Anschlüsse er hat, hängt von der Stufe deiner Leitungen ab."],
   [BRENNER,"Burns every packet that reaches it, and nothing passes through it. Collectors and factories that are only connected to the burner send everything into the fire. That is how you empty a deposit on purpose, so that it becomes a cavern. If they are also connected to the core, the burner only gets what no longer fits into the core, and production never has to stop. To keep something out of the fire, block the direction of a line. As long as it burns, its warmth speeds up develop and upgrades: 5% for moss, crystal, ember, aether or granulate, 10% for resin, plasma or glass, 15% for alloy and 25% for nova, up to twice as much at level 10. Every resource counts once. Through a slag pipe it also burns granulate, but only what no deposit needs.","Verbrennt jedes Paket, das bei ihm ankommt, und lässt nichts durch. Sammler und Fabriken, die nur am Verbrenner hängen, schicken alles ins Feuer. So leerst du ein Vorkommen mit Absicht, damit es zur Kaverne wird. Sind sie auch mit dem Kern verbunden, bekommt der Verbrenner nur, was nicht mehr in den Kern passt, und die Produktion steht nie still. Soll etwas nicht ins Feuer, sperre die Richtung einer Leitung. Solange er brennt, macht seine Wärme Projekte und Umbauten schneller: 5 % bei Moos, Kristall, Glut, Äther oder Granulat, 10 % bei Harz, Plasma oder Glas, 15 % bei Legierung und 25 % bei Nova, auf Stufe 10 doppelt so viel. Jeder Rohstoff zählt einmal. Über ein Schlackerohr verbrennt er auch Granulat, aber nur, was kein Vorkommen braucht."],
@@ -358,6 +371,7 @@ const LEXIKON=[
 ];
 // Teuerung: Ausbauten steigen mit der Stufe von +10 auf +90 %, Forschung kostet etwa das Doppelte
 const TEUER=st=>1+.1*Math.min(st,9),F_TEUER=st=>1.6+.15*Math.min(st,9),F_BAU=1.8,F_MEHR=ab=>ab<5?1.2:1.08,U_FAKTOR=1.1,U_DAUER=[0,20,35,60,90,150,240,300];   // Ein Gebaeude erforschen: Faktor auf seinen Preis, Dauer nach Kern-Stufe
+const ZEIT=2;   // Faktor auf alle Zeiten der Welt: Graben, Ausbauen, Entwickeln, Forschen
 const BAU_DAUER=[3,5,8,12,16,20,25,30,40];   // Sekunden Umbau pro Ausbau eines Blobs; Leitungen sofort
 const E_DAUER=[20,40,70,110,160,220,300,390,500,560,620,680,740,800],E_TEMPO=[1,1.3,1.6,2,2.5,3,3.6,4.3,5,6];
 const sechs=k=>Array.from({length:ARTEN},(_,i)=>k?.[i]||0);
@@ -390,10 +404,10 @@ class Netz{
   constructor(samen,schwer=0,alt=false,welche=0){
     this.welche=landVon(welche)?welche:0;this.land=landVon(this.welche);this.sumG=0;
     this.schwer=schwer;this.alt=alt;this.streng=!alt;   // streng = Fabriken lassen nichts Fremdes durch
-    this.ruhe=Array(ARTEN).fill(false);this.ueber=Array(ARTEN).fill(false);this.felsen=new Map();
+    this.ruhe=Array(ARTEN).fill(false);this.ueber=Array(ARTEN).fill(false);this.felsen=new Map();this.graben=[];this.grabPlan=[];this.hell=new Set();this.offen=new Set();
     this.samen=samen;this.zeit=0;this.fertig=false;this.vorrat=sechs([60]);this.rate=sechs();
     this.ein=sechs();this.mess=0;this.tech=Array.from({length:T_ANZAHL},(_,i)=>this.anfang(i));this.up=UPS.map(()=>0);this.vork=new Map();this.blobs=new Map();this.leitungen=[];this.sicht=new Map();
-    this.kern=this.neuerBlob(0,0,KERN);this.lern=null;if(this.land.aufgaben)this.levelStart();else this.karte();this.wege();
+    this.kern=this.neuerBlob(0,0,KERN);this.lern=null;if(this.land.aufgaben)this.levelStart();else if(this.welt){this.weltKarte();this.lichten()}else this.karte();this.wege();
   }
   anfang(i){return i<7||i===WEICHE+3||i===FORSCHER+3?1:0}
   // ---- Die ersten Karten mit eigenen Zielen
@@ -445,6 +459,55 @@ class Netz{
     }
     return neu;
   }
+  get welt(){return!!this.land.welt&&!this.alt}
+  // ---- Die Welt: alles ist Fels, ausser dem Platz um den Kern, den Vorkommen und ein paar Hoehlen
+  weltKarte(){
+    let s=this.samen>>>0;const z=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},p1=z()*6.28,p2=z()*6.28,start=2.4;
+    for(const [art,anzahl,von,bis] of W_VORK)for(let v=0,fehlen=anzahl;fehlen>0&&v<5000;v++){
+      const d=von+z()*(bis-von),w=z()*Math.PI*2,x=Math.round(Math.cos(w)*d)+0,y=Math.round(Math.sin(w)*d)+0,e=Math.hypot(x,y);if(e<von-.2||e>bis+.2)continue;
+      if([...this.vork.values()].some(o=>dist(o,{x,y})<(v<2500?4:2.3)))continue;
+      const reich=von>=W_REICH,voll=Math.round(RESERVE[art]*(reich?AUSSEN:1)*SCHWER[0].reserve);this.vork.set(key(x,y),{x,y,art,reich,voll,rest:voll});fehlen--;
+    }
+    const hohl=new Set(),hoehle=(x,y,n)=>{for(;n>0;n--){if(Math.hypot(x,y)>5.5&&Math.hypot(x,y)<RADIUS-2)for(const [a,b] of [[0,0],[1,0],[0,1]])hohl.add(key(x+a,y+b));if(z()<.5)x+=z()<.5?1:-1;else y+=z()<.5?1:-1}};
+    [...this.vork.values()].forEach((v,i)=>{if(i%3===0&&Math.hypot(v.x,v.y)>7)hoehle(v.x,v.y,6+z()*9|0)});
+    for(let i=0;i<16;i++){const w=z()*6.283,d=8+z()*27;hoehle(Math.round(Math.cos(w)*d)+0,Math.round(Math.sin(w)*d)+0,6+z()*12|0)}
+    for(let x=-RADIUS;x<=RADIUS;x++)for(let y=-RADIUS;y<=RADIUS;y++){
+      const d=Math.hypot(x,y),k=key(x+0,y+0);if(d>RADIUS||d<=start||this.vork.has(k)||hohl.has(k))continue;
+      const q=d+Math.min(2.5,Math.max(0,d-7)*.5)*(Math.sin(x*.55+p1)*Math.cos(y*.47+p2)+.35*(z()-.5));
+      this.felsen.set(k,{x:x+0,y:y+0,h:G_GRENZE.filter(g=>q>=g).length});
+    }
+  }
+  // Hell ist, was vom Kern aus frei liegt, und der Rand drumherum
+  lichten(){
+    this.offen=new Set(['0,0']);this.hell=new Set();const liste=[[0,0]];
+    while(liste.length){const [x,y]=liste.pop();for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const a=x+i+0,b=y+j+0,k=key(a,b);if(Math.hypot(a,b)>RADIUS)continue;this.hell.add(k);if(!this.offen.has(k)&&!this.felsen.has(k)){this.offen.add(k);liste.push([a,b])}}}
+    this.sichtNeu=(this.sichtNeu||0)+1;
+  }
+  // ---- Graben
+  grabPreis(f){return mal(GESTEIN[f.h].preis,G_BILLIG**(this.tech[5]-1))}
+  grabDauer(f){return GESTEIN[f.h].dauer*this.zeitMal/G_TEMPO**(this.tech[5]-1)}
+  amFreien(x,y){for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(this.offen.has(key(x+i+0,y+j+0)))return true;return false}
+  grabFehler(x,y){
+    const f=this.felsen.get(key(x,y));if(!this.welt||!f||!this.sichtbar(x,y))return'-';
+    const g=GESTEIN[f.h];return this.tech[5]<g.ab?L(`${g.name[0]} is too hard. It needs digging level ${g.ab}, from a development center.`,`${g.name[1]} ist zu hart. Dafür brauchst du Graben Stufe ${g.ab} aus einem Entwicklungszentrum.`):'';
+  }
+  gegraben_(x,y){return this.graben.some(g=>g.x===x&&g.y===y)||this.grabPlan.some(g=>g[0]===x&&g[1]===y)}
+  grabe(felder){let n=0;for(const [x,y] of felder)if(!this.grabFehler(x,y)&&!this.gegraben_(x,y)){this.grabPlan.push([x,y]);n++}return n>0}
+  grabWeg(x,y){
+    const i=this.grabPlan.findIndex(g=>g[0]===x&&g[1]===y);if(i>=0){this.grabPlan.splice(i,1);return true}
+    const j=this.graben.findIndex(g=>g.x===x&&g.y===y);if(j<0)return false;this.vorrat=plus(this.vorrat,this.graben[j].preis);this.graben.splice(j,1);return true;
+  }
+  grabTakt(d){
+    for(const g of [...this.graben])if((g.rest-=d*(1+(this.waerme||0)))<=0){
+      this.graben.splice(this.graben.indexOf(g),1);const vorher=this.hell,sah=[...this.vork.values()].filter(v=>this.sichtbar(v.x,v.y)).length;this.felsen.delete(key(g.x,g.y));this.raster=null;this.lichten();
+      this.freigelegt?.(g,[...this.vork.values()].filter(v=>this.sichtbar(v.x,v.y)).length-sah,this.hell.size-vorher.size);
+    }
+    while(this.graben.length<BAGGER(this.tech[5])){   // Der Reihe nach. Was noch ganz im Fels steckt, wartet auf seine Nachbarn, auf Rohstoffe wird gewartet
+      const i=this.grabPlan.findIndex(([x,y])=>this.felsen.has(key(x,y))&&this.amFreien(x,y)&&!this.grabFehler(x,y));if(i<0)break;
+      const [x,y]=this.grabPlan[i],f=this.felsen.get(key(x,y)),preis=this.grabPreis(f);if(!this.bezahlbar(preis))break;
+      this.zahlen(preis);const dauer=this.grabDauer(f);this.grabPlan.splice(i,1);this.graben.push({x,y,rest:dauer,dauer,preis});
+    }
+  }
   karte(){
     let s=this.samen>>>0;
     const z=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -467,7 +530,7 @@ class Netz{
       }
     }
   }
-  sichtbar(x,y){if(Math.hypot(x,y)<=this.land.sicht)return true;for(const [a,b,r] of this.sicht.values())if(Math.hypot(x-a,y-b)<=r)return true;return false}
+  sichtbar(x,y){if(this.welt){if(this.hell.has(key(Math.round(x)+0,Math.round(y)+0)))return true}else if(Math.hypot(x,y)<=this.land.sicht)return true;for(const [a,b,r] of this.sicht.values())if(Math.hypot(x-a,y-b)<=r)return true;return false}
   neuerBlob(x,y,art){
     const v=art===SAMMLER?this.vork.get(key(x,y)):null;
     const b={x,y,art,stufe:1,spez:0,folge:[],plan:[],up:Array(U_KAUF).fill(0),teile:Array(U_KAUF).fill(null),halten:false,schon:1,vork:v||null,extra:0,roh:v?v.art:-1,reich:!!v?.reich,lager:[],leitungen:[],puffer:0,projekt:null,bau:null,stau:0,zahl:0,fluss:0,weg:Infinity,w:Array(ARTEN).fill(Infinity),f:Array(ARTEN).fill(Infinity),g:Array(ARTEN).fill(Infinity),v:Array(ARTEN).fill(Infinity),z:Array(ARTEN).fill(Infinity),feuer:B_WAERME.map(()=>0),brand:B_WAERME.map(()=>0),sog:1,will:[false,false],prod:0,pause:0,boost:1,
@@ -693,7 +756,7 @@ class Netz{
   anbauFehler(b,u,x,y){
     if(!this.upMoeglich(b,u)||b.teile[u]||!this.up[u])return L('Not possible','Geht nicht');
     if(Math.hypot(x,y)>RADIUS)return L('The map ends here','Hier endet die Karte');
-    if(!this.sichtbar(x,y))return L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
+    if(!this.sichtbar(x,y))return this.welt?L('You cannot see this spot yet','Diesen Ort siehst du noch nicht'):L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
     if(!this.grund(b).some(([a,c])=>Math.max(Math.abs(a-x),Math.abs(c-y))===1))return L('It has to touch the building','Er muss das Gebäude berühren');
     if(this.feldBlob(x,y)||this.vork.has(key(x,y)))return L('This cell is taken','Dieses Feld ist belegt');
     if(this.felsen.has(key(x,y)))return L('Rock is in the way','Hier ist Fels');
@@ -756,7 +819,10 @@ class Netz{
     const quer=(u,v)=>!gl(u,a)&&!gl(u,b)&&!gl(v,a)&&!gl(v,b)&&q(a,b,u)*q(a,b,v)<0&&q(u,v,a)*q(u,v,b)<0;
     return extra.some(([u,v])=>quer(u,v))||this.leitungen.some(l=>!l.portal&&!(ohne&&(l.a===ohne||l.b===ohne))&&quer(l.pa,l.pb));
   }
-  felsIm(a,b){for(const f of this.felsen.values())if(abstand(f,a,b)<.55)return true;return false}
+  felsIm(a,b){
+    for(let x=Math.ceil(Math.min(a.x,b.x)-.55);x<=Math.max(a.x,b.x)+.55;x++)for(let y=Math.ceil(Math.min(a.y,b.y)-.55);y<=Math.max(a.y,b.y)+.55;y++)if(this.felsen.has(key(x+0,y+0))&&abstand({x,y},a,b)<.55)return true;
+    return false;
+  }
   bereich(d){return d.leitung?3:d.art===SKNOTEN?OFEN+3:d.art===LABOR||d.art===KERN?-1:d.art<3?d.art:d.art+3}
   entwickelt(d){const i=this.bereich(d);return i<0||this.tech[i]>d.stufe}
   zentren(art=LABOR){return[...this.blobs.values()].filter(b=>b.art===art)}
@@ -791,7 +857,7 @@ class Netz{
   koppeln(a,b){const l=this.neueLeitung(a,b);l.portal=true;l.laenge=3}
   portalPruefen(x,y){
     if(Math.hypot(x,y)>RADIUS)return L('The map ends here','Hier endet die Karte');
-    if(!this.sichtbar(x,y))return L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
+    if(!this.sichtbar(x,y))return this.welt?L('You cannot see this spot yet','Diesen Ort siehst du noch nicht'):L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
     if(this.feldBlob(x,y)||this.vork.has(key(x,y)))return L('This cell is taken','Dieses Feld ist belegt');
     if(this.felsen.has(key(x,y)))return L('Rock is in the way','Hier ist Fels');
     if(this.aufLeitung({x,y}))return L('A line runs through here','Hier verläuft eine Leitung');
@@ -801,7 +867,7 @@ class Netz{
     const f=this.portalPruefen(x,y);if(f)return f;
     const b=this.neuerBlob(x,y,PORTAL);this.zahlen(this.artPreis(PORTAL),b);this.koppeln(von,b);this.wege();return'';
   }
-  ertrag(b){return SAMMELN[b.stufe-1]*b.boost*(b.reich?REICH:1)*(1+.25*b.up[3])*(this.zumFeuer(b)?b.sog:1)*(b.hoehle||b.vork.rest<=0?REST:1)}
+  ertrag(b){return SAMMELN[b.stufe-1]/this.zeitMal*b.boost*(b.reich?REICH:1)*(1+.25*b.up[3])*(this.zumFeuer(b)?b.sog:1)*(b.hoehle||b.vork.rest<=0?REST:1)}
   schalten(b,r,n){const k=r+'|'+key(n.x,n.y);if(!b.sperre.delete(k))b.sperre.add(k);this.wege()}
   // Verbrauch des Vorkommens je Paket. Was der Verstaerker dazugibt, kostet nichts.
   zehrung(b){return b.schon/b.boost}
@@ -810,17 +876,18 @@ class Netz{
     if(i>=U0){
       const o=UPS[i-U0],st=this.up[i-U0]+voraus;if(st>=o.n||!o.a.length)return null;
       const f=UF_FAKTOR*UF_MEHR**st*(b?.spez===1?.7:1);
-      return{stufe:st+1,ab:o.ab[st],preis:this.passend(sechs(o.preis).map(x=>rund(x*f))),dauer:i-U0>=U_KAUF?120:UF_DAUER[st],belegt:this.laeuft(i)};
+      return{stufe:st+1,ab:o.ab[st],preis:this.passend(sechs(o.preis).map(x=>rund(x*f))),dauer:(i-U0>=U_KAUF?120:UF_DAUER[st])*this.zeitMal,belegt:this.laeuft(i)};
     }
-    const st=this.tech[i]+voraus;if(st>=E_MAX(i)||!i||i===4||i===5||i===6||i>6&&!BAU[i-3]||!this.gibtForschung(i))return null;
+    const st=this.tech[i]+voraus;if(st>=E_MAX(i)||!i||i===4||i===5&&!this.welt||i===6||i>6&&!BAU[i-3]||!this.gibtForschung(i))return null;
     const bau=i>6?BAU[i-3]:null,schnell=this.lern?L_FORSCH:1,sparen=(b?.spez===1?.7:1)*schnell,belegt=this.laeuft(i);
-    if(i===2||i===3)return{stufe:st+1,ab:E_AB(i,st+1),preis:this.passend(mische(i===3?LEITUNG:WEICHEN,st,(i===3?L_FAKTOR:W_FAKTOR)*sparen)),dauer:E_DAUER[st-1]*schnell,belegt};
-    if(i===WEICHE+3&&st)return{stufe:st+1,ab:E_AB(i,st+1),preis:this.passend(mal(V_FORSCH[st-1],sparen)),dauer:V_DAUER[st-1]*schnell,belegt};
-    if(bau&&!st)return{stufe:1,ab:bau.ab,preis:this.passend(mal(bau.preis,(bau.forsch||U_FAKTOR)*F_BAU*sparen)),dauer:U_DAUER[bau.ab]*schnell,belegt};
+    if(i===2||i===3)return{stufe:st+1,ab:E_AB(i,st+1),preis:this.passend(mische(i===3?LEITUNG:WEICHEN,st,(i===3?L_FAKTOR:W_FAKTOR)*sparen)),dauer:E_DAUER[st-1]*schnell*this.zeitMal,belegt};
+    if(i===5)return{stufe:st+1,ab:E_AB(i,st+1),preis:mische(GRABEN,st,G_FAKTOR*sparen),dauer:E_DAUER[st-1]*schnell*this.zeitMal,belegt};
+    if(i===WEICHE+3&&st)return{stufe:st+1,ab:E_AB(i,st+1),preis:this.passend(mal(V_FORSCH[st-1],sparen)),dauer:V_DAUER[st-1]*schnell*this.zeitMal,belegt};
+    if(bau&&!st)return{stufe:1,ab:bau.ab,preis:this.passend(mal(bau.preis,(bau.forsch||U_FAKTOR)*F_BAU*sparen)),dauer:U_DAUER[bau.ab]*schnell*this.zeitMal,belegt};
     let preis=mische(i>6?i-3:SAMMLER,st,E_FAKTOR(i)*F_TEUER(st)*sparen);
     // Jede weitere Stufe kostet mindestens 20 % mehr als die davor (ganz teure Gebaeude 8 %), gerechnet ab dem Freischalten
     if(bau){const min=mal(bau.preis,1).map(x=>rund(x*(bau.forsch||U_FAKTOR)*F_BAU*F_MEHR(bau.ab)**st*sparen)),summe=p=>p.reduce((a,b)=>a+b,0);if(summe(min)>summe(preis))preis=min}
-    return{stufe:st+1,ab:E_AB(i,st+1),preis:this.passend(preis),dauer:E_DAUER[st-1]*(bau?.7:1)*schnell,belegt};
+    return{stufe:st+1,ab:E_AB(i,st+1),preis:this.passend(preis),dauer:E_DAUER[st-1]*(bau?.7:1)*schnell*this.zeitMal,belegt};
   }
   entwickeln(b,i){
     const a=this.eAngebot(i,b);if(b.art!==ort_(i)||b.projekt||!a||a.belegt||this.kern.stufe<a.ab||!this.bezahlbar(a.preis))return false;
@@ -883,7 +950,7 @@ class Netz{
     else if(voll)fehler=k===L_SCHUB?L(`No free booster connection (${this.ports(voll,k)} at most)`,`Kein Schubanschluss frei (höchstens ${this.ports(voll,k)})`):k?L(`No free pipe connection (${this.ports(voll,1)} at most)`,`Kein Rohranschluss frei (höchstens ${this.ports(voll,1)})`):L(`No free connection (${this.ports(voll,0)} at most)`,`Kein Anschluss frei (höchstens ${this.ports(voll,0)})`);
     else if(Math.hypot(x,y)>RADIUS)fehler=L('The map ends here','Hier endet die Karte');
     else if(f===1)fehler=L(`Too far away (${weite} cells at most)`,`Zu weit weg (höchstens ${weite} Felder)`);
-    else if(!this.sichtbar(x,y))fehler=L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
+    else if(!this.sichtbar(x,y))fehler=this.welt?L('You cannot see this spot yet','Diesen Ort siehst du noch nicht'):L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
     else if(f===2)fehler=L('A blob is in the way','Da ist ein Blob im Weg');
     else if(f===3)fehler=L('Rock is in the way','Fels ist im Weg');
     else if(f===4)fehler=L('Lines cannot cross','Leitungen dürfen sich nicht kreuzen');
@@ -1110,8 +1177,9 @@ class Netz{
   }
   schritt(d){for(;d>1e-9;d-=.05)this.teil(Math.min(d,.05))}
   teil(d){
+    if(this.graben.length||this.grabPlan.length)this.grabTakt(d);
     this.zeit+=d;if((this.folgeUhr=(this.folgeUhr||0)+d)>=.5){this.folgeUhr=0;this.folgen()}
-    if(this.vorrat[0]<this.kap())this.vorrat[0]+=.3*d;
+    if(this.vorrat[0]<this.kap())this.vorrat[0]+=.3*d/this.zeitMal;
     for(const l of this.leitungen){
       l.pause=Math.max(l.pause-d,-.05);
       for(let i=l.pakete.length-1;i>=0;i--){
@@ -1163,11 +1231,12 @@ class Netz{
     }
   }
   granulatErtrag(b){return S_ERTRAG}
-  bauDauer(st){return BAU_DAUER[st-1]}
+  get zeitMal(){return this.welt?ZEIT:1}
+  bauDauer(st){return BAU_DAUER[st-1]*this.zeitMal}
   waermeMessen(){   // Jeder Rohstoff zaehlt einmal
     const je=B_WAERME.map(()=>0);
     for(const b of this.blobs.values())if(b.art===BRENNER){
-      b.glut=0;for(let r=0;r<ARTEN;r++){b.brand[r]+=(b.feuer[r]/this.mess-b.brand[r])*.3;b.feuer[r]=0;b.glut+=b.brand[r];if(b.brand[r]>.1&&!b.bau&&b.weg<Infinity)je[r]=Math.max(je[r],this.waermeVon(b,r))}
+      b.glut=0;for(let r=0;r<ARTEN;r++){b.brand[r]+=(b.feuer[r]/this.mess-b.brand[r])*.3;b.feuer[r]=0;b.glut+=b.brand[r];if(b.brand[r]>.1/this.zeitMal&&!b.bau&&b.weg<Infinity)je[r]=Math.max(je[r],this.waermeVon(b,r))}
     }
     this.waerme=je.reduce((a,x)=>a+x,0);
   }
@@ -1176,10 +1245,10 @@ class Netz{
     if(b.anteil<1&&b.w[r]<Infinity&&b.f[r]<Infinity&&this.vorrat[r]<this.kap()&&(b.abzweig+=1-b.anteil)>=1-1e-9){b.abzweig--;r+=FEST}
     b.lager.push(r);
   }
-  oTempo(b){return O_TEMPO[b.stufe-1]*b.boost*(b.spez===1?1.6:1)}
+  oTempo(b){return O_TEMPO[b.stufe-1]/this.zeitMal*b.boost*(b.spez===1?1.6:1)}
   gestaut(b){let z=0;for(const p of b.lager)if(art_(p)===GRANULAT)z++;return z>=LAGER+UMSCHLAG[b.stufe-1]}
   granulat(b){return O_GRANULAT[b.stufe-1]*(b.spez===2?1.25:1)}
-  fTempo(b){return FABRIK_TEMPO[b.stufe-1]*b.boost*(giesserei(b)?.6:1)*(b.spez===1?1.6:1)*(1+.25*b.up[5])}
+  fTempo(b){return FABRIK_TEMPO[b.stufe-1]/this.zeitMal*b.boost*(giesserei(b)?.6:1)*(b.spez===1?1.6:1)*(1+.25*b.up[5])}
   pakGroesse(b){return PAKET[b.stufe-1]*(b.spez===1?2:1)}
   // Volle Blobs nehmen von jedem Rohstoff noch ein paar an. So blockiert sich Gegenverkehr nie ganz.
   belegtMit(n,l,r,fest){
@@ -1308,7 +1377,7 @@ class Netz{
   schiebePruefen(b,x,y){
     const f={x,y};
     if(Math.hypot(x,y)>RADIUS)return L('The map ends here','Hier endet die Karte');
-    if(!this.sichtbar(x,y))return L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
+    if(!this.sichtbar(x,y))return this.welt?L('You cannot see this spot yet','Diesen Ort siehst du noch nicht'):L('Hidden in fog, build a watchtower','Im Nebel, bau einen Spähturm');
     const da=this.feldBlob(x,y);if(da&&(da!==b||x===b.x&&y===b.y)||this.vork.has(key(x,y)))return L('This cell is taken','Dieses Feld ist belegt');
     if(this.felsen.has(key(x,y)))return L('Rock is in the way','Hier ist Fels');
     if(this.aufLeitung(f,b))return L('A line runs through here','Hier verläuft eine Leitung');
@@ -1325,7 +1394,9 @@ class Netz{
     if(b.art===TURM)this.spaehen(b);
     this.wege();return'';
   }
-  stand(){return{version:24,up:[...this.up],streng:this.streng,schwer:this.schwer,welche:this.welche,lern:this.lern&&{...this.lern},alt:this.alt,reste:[...this.vork.values()].map(v=>Math.ceil(v.rest-1e-6)),tech:[...this.tech],samen:this.samen,zeit:this.zeit,fertig:this.fertig,vorrat:[...this.vorrat],rate:[...this.rate],sicht:[...this.sicht.values()],
+  // Was seit dem Anfang weggegraben wurde
+  freie(){if(!this.anfangsFels){const n=new Netz(this.samen,0,false,this.welche);this.anfangsFels=[...n.felsen.keys()]}return this.anfangsFels.filter(k=>!this.felsen.has(k))}
+  stand(){return{version:24,up:[...this.up],streng:this.streng,schwer:this.schwer,welche:this.welche,lern:this.lern&&{...this.lern},alt:this.alt,reste:[...this.vork.values()].map(v=>Math.ceil(v.rest-1e-6)),tech:[...this.tech],samen:this.samen,zeit:this.zeit,fertig:this.fertig,vorrat:[...this.vorrat],rate:[...this.rate],sicht:[...this.sicht.values()],...(this.welt?{frei:this.freie(),graben:this.graben.map(g=>({...g})),grabPlan:this.grabPlan.map(g=>[...g])}:{}),
     blobs:[...this.blobs.values()].map(b=>[b.x,b.y,b.art,b.stufe,[...b.bezahlt],1,b.projekt&&{...b.projekt},b.bau&&{...b.bau},{spez:b.spez,folge:[...b.folge],plan:[...b.plan],up:[...b.up],teile:b.teile.map(t=>t&&[...t]),halten:b.halten,lager:[...b.lager],hoehle:b.hoehle,dreh:b.dreh,klein:b.klein,thema:b.thema,sch:b.sch,anteil:b.anteil,ein:[...b.ein],press:[...b.press],sperre:[]}]),
     leitungen:this.leitungen.map(l=>[l.a.x,l.a.y,l.b.x,l.b.y,l.stufe,[...l.bezahlt],l.portal,l.zu,l.k,l.ia,l.ib,[...l.folge],l.pakete.map(p=>[p.roh,p.nach===l.b?1:0,p.s])])}}
   static laden(s){
@@ -1333,6 +1404,7 @@ class Netz{
       if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24].includes(s?.version)&&!(s.version<23&&s.welche>=L_AB))return null;
       const n=new Netz(s.samen,s.schwer||0,s.version<6||!!s.alt,s.welche||0);n.zeit=s.zeit;if(n.lern&&s.lern)Object.assign(n.lern,s.lern);n.alteRegeln=s.version<9;n.streng=!!s.streng;if(s.reste)[...n.vork.values()].forEach((v,i)=>{const f=s.version<7?v.voll/RESERVE_ALT[v.art]/(v.reich?4:1):1;v.rest=Math.min(v.voll,Math.round((s.reste[i]??1e9)*f+(s.version>6&&s.version<12?v.voll*2/3:0)))})   // Seit Version 12 ist jedes Vorkommen dreimal so gross
       ;n.vorrat=sechs(s.vorrat);n.rate=sechs(s.rate);
+      if(n.welt){for(const k of s.frei||[])n.felsen.delete(k);n.graben=(s.graben||[]).map(g=>({...g,preis:sechs(g.preis)}));n.grabPlan=s.grabPlan||[];n.raster=null;n.lichten()}
       for(const v of s.sicht||[])n.sicht.set(key(v[0],v[1]),v);
       const entf=new Set(),weichen=[];
       for(const [x,y,alteArt,stufe,bez,basis,projekt,bau,mehr] of s.blobs){
@@ -1664,11 +1736,12 @@ const nebel=document.createElement('canvas'),NG=RADIUS+2,NP=7;nebel.width=nebel.
 function nebelMalen(){
   const sig=netz.samen+'/'+netz.sicht.size+'/'+(netz.sichtNeu||0);if(sig===nebelFuer)return;nebelFuer=sig;
   const g=stift(nebel);g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.clearRect(0,0,nebel.width,nebel.height);
-  g.setTransform(NP,0,0,NP,NG*NP,NG*NP);g.fillStyle='#22303c';kreis(g,0,0,RADIUS+.6);
+  g.setTransform(NP,0,0,NP,NG*NP,NG*NP);g.fillStyle=netz.welt?'#0a0d12':'#22303c';kreis(g,0,0,RADIUS+.6);if(netz.welt)g.fillRect(-NG,-NG,NG*2,NG*2);
   g.globalCompositeOperation='source-atop';
   for(let i=0;i<150;i++){const w=i*2.4,d=SICHT+(i*7.3)%(RADIUS-SICHT+1);g.fillStyle=i%2?'rgba(70,92,108,.12)':'rgba(18,27,35,.12)';kreis(g,Math.cos(w)*d,Math.sin(w)*d,2+i%4)}
   g.globalCompositeOperation='destination-out';g.fillStyle='#000';
-  for(const [x,y,ra] of [[0,0,netz.land.sicht],...netz.sicht.values()]){
+  if(netz.welt)for(const k of netz.hell){const [x,y]=k.split(',');kreis(g,+x,+y,.78)}
+  for(const [x,y,ra] of [...(netz.welt?[]:[[0,0,netz.land.sicht]]),...netz.sicht.values()]){
     const v=g.createRadialGradient(x,y,ra,x,y,ra+1.4);v.addColorStop(0,'#000');v.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=v;kreis(g,x,y,ra+1.4);
   }
 }
@@ -1689,9 +1762,36 @@ function koerper(b,x,y,r,f,t,viel=false){
       zeichen(c,b.roh,x,y,r*(b.hoehle?.18:.32),b.hoehle?f:mix(f,'#000000',.6));
       }
 }
+// Das Gestein der Welt. Nur was man sieht, wird gemalt, die Liste entsteht bei neuer Sicht neu.
+let gestein=[],gesteinFuer=null;
+function gesteinMalen(){
+  const sig=netz.samen+'/'+netz.sicht.size+'/'+netz.sichtNeu;
+  if(gesteinFuer?.[0]!==netz||gesteinFuer[1]!==sig){
+    gesteinFuer=[netz,sig];const tief=[...netz.vork.values()].filter(v=>!netz.sichtbar(v.x,v.y));gestein=[];
+    for(const f of netz.felsen.values())if(netz.sichtbar(f.x,f.y)){const v=tief.find(v=>dist(v,f)<3.1);gestein.push({f,r:v?v.art:-1})}   // Farbige Splitter verraten, was dahinter liegt
+  }
+  const gemerkt=new Set(netz.grabPlan.map(g=>key(g[0],g[1])));if(modus?.art==='graben')for(const k of modus.zellen.keys())gemerkt.add(k);
+  for(const {f,r} of gestein){
+    const x=f.x*F,y=f.y*F;if(!zuSehen(x,y,40))continue;const v=((f.x*31+f.y*17)%4+4)%4,[d,l]=GESTEIN[f.h].f;
+    stempeln(stempelVon('G'+f.h+v,38,g=>{
+      const h=F/2+1.5,z=i=>Math.sin(v*7.1+i*3.7)*4,p=[[-h+z(1),-h+6],[-h+8,-h+z(2)*.4],[h-7,-h+z(3)*.4],[h,-h+8+z(4)],[h+z(5)*.3,h-8],[h-9,h],[-h+6,h+z(6)*.3],[-h,h-7]];
+      g.fillStyle=mix(d,'#000000',.3);g.beginPath();for(const q of p)g.lineTo(...q);g.fill();
+      g.fillStyle=d;g.beginPath();for(const [a,b] of p)g.lineTo(a*.9,b*.9-1);g.fill();
+      g.fillStyle=l;g.globalAlpha=.8;g.beginPath();g.moveTo(-h*.72,-h*.62);g.lineTo(h*(.1+v*.12),-h*.72);g.lineTo(h*(-.1+v*.1),-h*.12);g.lineTo(-h*.5,h*(.05+v*.07));g.fill();
+      g.globalAlpha=.35;g.beginPath();g.moveTo(h*.2,h*.1);g.lineTo(h*.7,h*(-.1+v*.06));g.lineTo(h*.55,h*.6);g.fill();
+      if(f.h===4){g.globalAlpha=.9;g.strokeStyle='#a585ff';g.lineWidth=1.3;g.beginPath();g.moveTo(-h*.5,h*.5);g.lineTo(0,h*.1);g.lineTo(h*.6,-h*.5);g.stroke()}
+    }),x,y);
+    if(r>=0&&!fern){c.fillStyle=FARBEN[r];c.globalAlpha=.75+.25*Math.sin(uhr*1.3+f.x*3+f.y);for(let i=0;i<4;i++){const w=f.x*5+f.y*3+i*2.2;kreis(c,x+Math.cos(w)*(4+i*4.5),y+Math.sin(w)*(4+i*4.5),3.6-i*.5)}c.globalAlpha=1}
+    if(gemerkt.has(key(f.x,f.y))){c.strokeStyle='#ffd65c';c.lineWidth=2.5;c.setLineDash([7,6]);c.strokeRect(x-F*.4,y-F*.4,F*.8,F*.8);c.setLineDash([])}
+  }
+  for(const g of netz.graben){const x=g.x*F,y=g.y*F,t=1-g.rest/g.dauer;if(!zuSehen(x,y,40))continue;
+    c.fillStyle='rgba(14,19,26,.55)';kreis(c,x,y,F*.34);c.lineWidth=5;c.strokeStyle='rgba(255,255,255,.18)';c.beginPath();c.arc(x,y,F*.27,0,TAU);c.stroke();c.strokeStyle='#ffd65c';c.beginPath();c.arc(x,y,F*.27,-Math.PI/2,-Math.PI/2+TAU*t);c.stroke();
+    c.save();c.translate(x,y);c.rotate(ruhig?0:Math.sin(uhr*7+g.x)*.35);hacke(c,1);c.restore()}
+}
+function hacke(g,s){g.lineCap='round';g.strokeStyle='#e8f0f5';g.lineWidth=3*s;g.beginPath();g.moveTo(-5*s,6*s);g.lineTo(4*s,-4*s);g.stroke();g.lineWidth=3.6*s;g.beginPath();g.arc(-1*s,1*s,9*s,-1.35,-.2);g.stroke()}
 function malen(){
   const dpr=cv.width/W;
-  c.setTransform(1,0,0,1,0,0);c.fillStyle='#0e131a';c.fillRect(0,0,cv.width,cv.height);
+  c.setTransform(1,0,0,1,0,0);c.fillStyle=netz.welt?'#1b232d':'#0e131a';c.fillRect(0,0,cv.width,cv.height);
   c.setTransform(dpr*kam.z,0,0,dpr*kam.z,dpr*(W/2-kam.x*kam.z),dpr*(H/2-kam.y*kam.z));
   const R=RADIUS*F;
   schaerfe=Math.min(4,2**(Math.ceil(Math.log2(Math.max(.25,dpr*kam.z))*2)/2));fern=kam.z<.6&&!titel;
@@ -1704,7 +1804,7 @@ function malen(){
   }
   c.globalAlpha=1;
   for(const v of netz.vork.values()){
-    const x=v.x*F,y=v.y*F,belegt=netz.blobs.has(key(v.x,v.y)),dreh=v.x*7+v.y*13;if(!zuSehen(x,y,50))continue;
+    const x=v.x*F,y=v.y*F,belegt=netz.blobs.has(key(v.x,v.y)),dreh=v.x*7+v.y*13;if(!zuSehen(x,y,50)||netz.welt&&!netz.sichtbar(v.x,v.y))continue;
     c.globalAlpha=.09;c.fillStyle=v.rest>0?FARBEN[v.art]:'#5b6873';kreis(c,x,y,34);kreis(c,x,y,25);if(v.reich){kreis(c,x,y,46);kreis(c,x,y,40)}
     for(let i=0;i<6;i++){
       const w=dreh+i*TAU/6,d=belegt?25:10+i%3*6;
@@ -1714,7 +1814,7 @@ function malen(){
     }
   }
   c.globalAlpha=1;
-  for(const f of netz.felsen.values()){   // Felsen: kantige Brocken mit Lichtseite, sieben verschiedene
+  if(netz.welt)gesteinMalen();else for(const f of netz.felsen.values()){   // Felsen: kantige Brocken mit Lichtseite, sieben verschiedene
     const x=f.x*F,y=f.y*F;if(!zuSehen(x,y,40))continue;
     const h=((f.x*31+f.y*17)%7+7)%7;
     stempeln(stempelVon('f'+h,38,g=>{
@@ -1987,15 +2087,36 @@ function setzFertig(){
   modus=null;auswahl=m.bau===KNOTEN&&!m.l?null:neu;sichern();spaeterFrei();
 }
 const setzPreis=m=>m.anbau!==undefined?netz.upPreis(m.b,m.anbau,0)||sechs():m.schiebt?m.x===m.schiebt.x&&m.y===m.schiebt.y?sechs():netz.schiebePreis(m.schiebt):m.l||m.wandelt?netz.artPreis(m.bau):netz.pruefen(m.von,m.x,m.y,m.bau,{vi:m.vi,start:m.dreh}).preis;
+// ---- Graben: Felsen antippen oder darueberstreichen, dann bestaetigen
+const felsAn=p=>{const w=welt(p),x=Math.round(w.x/F)+0,y=Math.round(w.y/F)+0;return netz.welt&&netz.felsen.has(key(x,y))&&netz.sichtbar(x,y)?[x,y]:null};
+function grabMerken(z,an){
+  const m=modus,k=key(...z);if(!an)return m.zellen.delete(k);if(m.zellen.has(k)||netz.gegraben_(...z))return;
+  const f=netz.grabFehler(...z);if(f){if(f!=='-'&&m.fehler!==f){m.fehler=f;melden(f)}return}
+  m.zellen.set(k,z);
+}
+function grabStart(z){
+  if(netz.gegraben_(...z)){netz.grabWeg(...z);melden(L('No longer being dug','Wird nicht mehr gegraben'),'var(--gold)',1800);return sichern()}
+  modus={art:'graben',zellen:new Map(),felder:[],x:z[0],y:z[1]};auswahl=bauplatz=null;grabMerken(z,true);if(!modus.zellen.size)modus=null;
+}
+function grabZeigen(){
+  const z=[...modus.zellen.values()].map(([x,y])=>netz.felsen.get(key(x,y))).filter(Boolean),preis=z.reduce((a,f)=>plus(a,netz.grabPreis(f)),sechs()),t=z.reduce((a,f)=>a+netz.grabDauer(f),0)/(1+(netz.waerme||0))/Math.min(BAGGER(netz.tech[5]),Math.max(1,z.length)),arten=[...new Set(z.map(f=>f.h))].sort();
+  text($('setztitel'),z.length===1?L('Dig out 1 rock','1 Felsen ausgraben'):L(`Dig out ${z.length} rocks`,`${z.length} Felsen ausgraben`));$('setzdrehen').hidden=true;$('setzja').disabled=!z.length;$('grabinfo').hidden=false;
+  text($('grabinfo'),z.length?`${arten.map(h=>L(...GESTEIN[h].name)).join(', ')}. ${L('Takes about','Dauert etwa')} ${dauer(t)}${z.length>1?L('. Paid rock by rock.','. Bezahlt wird Fels für Fels.'):'.'}`:L('Tap rocks or swipe across them.','Tippe Felsen an oder streich darüber.'));
+  const sig=JSON.stringify([sprache,preis,preis.map((k,i)=>netz.vorrat[i]>=k)]);if(sig===modus.sig)return;modus.sig=sig;$('setzja').replaceChildren(L('Dig','Graben'),...preisTeile(preis));
+}
+function grabFertig(){const z=[...modus.zellen.values()].sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));modus=null;if(netz.grabe(z))sichern()}
 function setzenZeigen(){
+  $('grabinfo').hidden=true;
   const m=modus,preis=setzPreis(m),geld=netz.bezahlbar(preis);text($('setztitel'),L(...(m.anbau!==undefined?UPS[m.anbau]:BAU[m.bau]).name));$('setzdrehen').hidden=!!m.schiebt||!DREHBAR.has(m.bau);
   $('setzja').disabled=!geld||!!m.zug;const sig=JSON.stringify([sprache,m.anbau,!!m.wandelt,preis,preis.map((k,i)=>netz.vorrat[i]>=k)]);if(sig===m.sig)return;m.sig=sig;$('setzja').replaceChildren(m.schiebt?preis.some(k=>k)?L('Move','Verschieben'):L('Leave it here','Hier lassen'):m.wandelt?L('Convert','Umbauen'):L('Build','Bauen'),...preisTeile(preis));
 }
 function griffAn(p){
+  if(modus.art==='graben'){const z=felsAn(p);if(!z)return null;const an=!modus.zellen.has(key(...z));grabMerken(z,an);return{an,p:{...p}}}
   if(modus.art==='setzen'){   // Irgendein Feld anfassen, der Abstand zum Anker bleibt
     const w=welt(p),x=w.x/F,y=w.y/F;return setzFelder(modus,modus.x,modus.y).some(([a,b])=>Math.hypot(a-x,b-y)*F*kam.z<Math.max(34,F*.6*kam.z))?{dx:modus.x-x,dy:modus.y-y}:null;
   }
 }function griffZiehen(p){
+  if(modus.art==='graben'){const o=modus.haelt,n=Math.max(1,Math.ceil(Math.hypot(p.x-o.p.x,p.y-o.p.y)/(F*kam.z*.4)));for(let i=1;i<=n;i++){const z=felsAn({x:o.p.x+(p.x-o.p.x)*i/n,y:o.p.y+(p.y-o.p.y)*i/n});if(z)grabMerken(z,o.an)}o.p={...p};return}
   if(modus.art==='setzen'){
     const w=welt(p),m=modus,x=w.x/F+m.haelt.dx,y=w.y/F+m.haelt.dy;let best=.9,z=null;
     for(const [a,b] of m.felder){const d=Math.hypot(a-x,b-y);if(d<best){best=d;z=[a,b]}}
@@ -2014,7 +2135,8 @@ function einsetzStart(l){bauplatz={leitung:l,...netz.einsatzfeld(l,tippOrt)};aus
 function los(e,abbruch){
   const p=finger.get(e.pointerId);if(!p)return;finger.delete(e.pointerId);
   if(finger.size)return;
-  if(modus?.art==='setzen'){if(modus.zug)melden(L('No room there','Dort ist kein Platz'));modus.zug=modus.haelt=null}
+  if(modus?.art==='graben')modus.haelt=null;
+  else if(modus?.art==='setzen'){if(modus.zug)melden(L('No room there','Dort ist kein Platz'));modus.zug=modus.haelt=null}
   else if(!abbruch&&tippen){
     if(quelle&&zug){
       const f=zielfeld();
@@ -2027,7 +2149,8 @@ function los(e,abbruch){
         else if(pr.ziel||netz.vork.has(key(f.x,f.y))){netz.bauen(quelle,f.x,f.y,KNOTEN,o);auswahl=null;sichern()}
         else{bauplatz={von:quelle,vi:quelleI,x:f.x,y:f.y};auswahl=null;$('bauliste').scrollTop=0;spaeterFrei()}
       }
-    }else if(weg<=10){auswahl=tippZiel(p,quelle);teilWahl=auswahl&&!auswahl.leitung?teilAn(p,auswahl):-1;const w=welt(p);tippOrt={x:w.x/F,y:w.y/F};if(quelle)spaeterFrei()}
+    }else if(weg<=10&&!quelle&&!leitungAn(p)&&felsAn(p))grabStart(felsAn(p));
+    else if(weg<=10){auswahl=tippZiel(p,quelle);teilWahl=auswahl&&!auswahl.leitung?teilAn(p,auswahl):-1;const w=welt(p);tippOrt={x:w.x/F,y:w.y/F};if(quelle)spaeterFrei()}
   }
   quelle=zug=null;tippen=false;
 }
@@ -2096,6 +2219,7 @@ for(const e of ['pointerdown','wheel'])cv.addEventListener(e,()=>{flug++},{passi
 $('hinweis').onclick=hinweisFolgen;$('hinweis').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();hinweisFolgen()}};
 function hinweis(){
   hinweisZiele=[];
+  if(modus?.art==='graben')return'';
   if(modus?.anbau!==undefined)return L('Drag the add-on to a free cell next to the building, then tap Build.','Zieh den Anbau auf ein freies Feld neben dem Gebäude und tippe dann auf Bauen.');
   if(modus?.schiebt)return L('Drag it to a green dot, then tap Move. Its lines and add-ons come along.','Zieh es auf einen grünen Punkt und tippe dann auf Verschieben. Leitungen und Anbauten kommen mit.');
   if(modus?.l)return L('Drag the part along the line, or tap Build if it is already right.','Zieh das Teil an der Leitung entlang oder tippe auf Bauen, wenn es schon richtig liegt.');
@@ -2104,6 +2228,8 @@ function hinweis(){
   const bl=[...netz.blobs.values()];
   if(bl.length===1)return L('Drag from the yellow core to a green moss deposit.','Zieh mit dem Finger vom gelben Kern auf ein grünes Moos-Vorkommen.');
   const grau=bl.filter(b=>b.weg===Infinity);if(grau.length)return an(grau,L('Grey blobs are not connected to the core. Drag a line to them.','Graue Blobs sind nicht mit dem Kern verbunden. Zieh eine Leitung zu ihnen.'));
+  if(netz.welt&&bl.length>=3&&!netz.graben.length&&!netz.grabPlan.length&&netz.freie().length<6)return L('Solid rock all around. Tap a rock or swipe across several to dig. Coloured specks show what lies behind.','Ringsum ist alles Fels. Tippe einen Felsen an oder streich über mehrere, um zu graben. Farbige Splitter verraten, was dahinter liegt.');
+  if(netz.welt&&netz.kern.stufe===1&&!bl.some(b=>b.roh===1))return L('You need crystal. Look for blue specks in the rock and dig towards them.','Du brauchst Kristall. Such blaue Splitter im Fels und grab dich dorthin.');
   if(netz.kern.stufe===1&&!bl.some(b=>b.roh===1))return bl.length<6?L('Collect more: drag from the core, or drag on from a collector to the next deposit. A switch then appears in its line.','Sammle mehr: Zieh vom Kern oder von einem Sammler weiter zum nächsten Vorkommen. In seiner Leitung entsteht dann eine Weiche.'):L('Drag further than a line reaches, and nodes appear in between. That gets you to the blue crystals.','Zieh weiter, als eine Leitung reicht, dann entstehen Knoten dazwischen. So erreichst du die blauen Kristalle.');
   const z=netz.zentren();
   if(!z.length)return L('Drag to an empty cell and pick a research center. That is where you research new levels.','Zieh auf ein leeres Feld und wähle ein Forschungszentrum. Dort erforschst du neue Stufen.');
@@ -2124,7 +2250,7 @@ function hinweis(){
     if(p>0){const [art,z]=Object.entries(REZEPTE).map(([k,q])=>[+k,q]).find(([,q])=>q[2]===p);if(!netz.frei(art))return L(`The next core level needs ${NAMEN(p)}: research the ${BAU[art].name[0].toLowerCase()} first.`,`Die nächste Kern-Stufe braucht ${NAMEN(p)}: Erforsche zuerst die ${BAU[art].name[1]}.`);return L(`The next core level needs ${NAMEN(p)}: build a ${BAU[art].name[0].toLowerCase()} and feed it ${NAMEN(z[0])} and ${NAMEN(z[1])}.`,`Die nächste Kern-Stufe braucht ${NAMEN(p)}: Bau eine ${BAU[art].name[1]} und versorge sie mit ${NAMEN(z[0])} und ${NAMEN(z[1])}.`)}
   }
   if(netz.kern.stufe>=2&&netz.gibtBau(FORSCHER)&&!netz.zentren(FORSCHER).length)return L('Build a development center. It makes all your lines and switches stronger at once.','Bau ein Entwicklungszentrum. Es macht alle deine Leitungen und Weichen auf einmal stärker.');
-  if(netz.kern.stufe>=2&&!netz.sicht.size)return L('A watchtower near the edge clears the fog. Rich deposits are hidden there.','Ein Spähturm am Rand lichtet den Nebel. Dort liegen ergiebige Vorkommen.');
+  if(netz.kern.stufe>=2&&!netz.sicht.size)return (netz.welt?L('A watchtower looks through the rock. Then you know where digging pays off.','Ein Spähturm blickt durch den Fels. Dann weißt du, wohin sich das Graben lohnt.'):L('A watchtower near the edge clears the fog. Rich deposits are hidden there.','Ein Spähturm am Rand lichtet den Nebel. Dort liegen ergiebige Vorkommen.'));
   return'';
 }
 let letztesFenster='',alleWerte=false;try{alleWerte=localStorage.getItem('blobnetz-werte')==='1'}catch{}
@@ -2134,6 +2260,7 @@ const zuKlein=()=>L('core too small','Kern zu klein');
 // Rundes Bild: Gebaeude, oder Zeichen fuer die uebrigen Forschungsbereiche
 function malBild(k,art,i=0){
   k.className='bild';k.width=k.height=120;const g=stift(k);g.scale(3,3);
+  if(i===5){g.fillStyle=GESTEIN[1].f[0];g.beginPath();g.roundRect(3,3,34,34,8);g.fill();g.translate(20,20);hacke(g,1.5);return}
   if(i===3||i===5){g.lineCap='round';g.strokeStyle='#6fa5bb';g.lineWidth=i===3?11:5;g.beginPath();g.moveTo(8,32);g.lineTo(32,8);g.stroke();if(i===5){g.lineWidth=4;g.strokeStyle='#e8f0f5';for(const [x,y,s] of [[6,34,1],[34,6,-1]]){g.beginPath();g.moveTo(x,y-9*s);g.lineTo(x,y);g.lineTo(x+9*s,y);g.stroke()}}return}
   const f=i===1?FARBEN[0]:art===KERN?'#ffd65c':BAU[art].farbe;
   if(!i&&art in FORM){   // Kleine Form
@@ -2310,7 +2437,7 @@ function anzeigen(){
   $('pause').setAttribute('aria-pressed',pause);$('gitter').setAttribute('aria-pressed',gitter);
   const frage=!$('abfrage').hidden,lern=!!netz.lern;let h=hinweis();if(lern&&(!hinweisZiele.length||hinweisZiele[0].art===LABOR)){h='';hinweisZiele=[]}aufgabeZeigen();text($('hinweis'),h);$('hinweis').hidden=!h||!!auswahl||!!bauplatz||frage;const hz=hinweisZiele.length>0;if($('hinweis').classList.toggle('weiter',hz)){$('hinweis').setAttribute('role','button');$('hinweis').tabIndex=0}else{$('hinweis').removeAttribute('role');$('hinweis').removeAttribute('tabindex')}
   $('ziel').hidden=!!auswahl||!!bauplatz||!!modus||frage||!netz.ausbauPreis(netz.kern)||netz.blobs.size<3;if(!$('ziel').hidden)zielZeigen($('ziel'));
-  $('setzen').hidden=modus?.art!=='setzen'||frage;if(!$('setzen').hidden)setzenZeigen();
+  $('setzen').hidden=!modus||frage;if(!$('setzen').hidden)modus.art==='graben'?grabZeigen():setzenZeigen();
   $('bauen').hidden=!bauplatz||frage;if(bauplatz)bauenZeigen();
   $('fenster').hidden=!auswahl||frage||!!zug||!!bauplatz;if(!auswahl)return;
   const d=auswahl,st=d.stufe,z=[],wert=(n,l,e='')=>z.push([n,zahl(l[st-1])+(st<l.length?' → '+zahl(l[st]):'')+e]);
@@ -2412,7 +2539,7 @@ function abreissen(){if(auswahl&&auswahl!==netz.kern){
   abrissFuer=null;if(teilDran(auswahl)){const r=netz.anbauWeg(auswahl,teilWahl);if(r!==true)return melden(r);teilWahl=-1;return sichern()}
   netz.abreissen(auswahl);auswahl=null;sichern()}}
 $('ausbau').onclick=ausbauen;$('aktion').onclick=()=>{const a=auswahl&&aktionFuer(auswahl);if(a?.geht&&a.tu){a.tu();sichern()}};
-$('drehen').onclick=()=>{if(!auswahl||auswahl.leitung)return;const f=netz.drehen(auswahl);if(f)melden(f);else sichern()};$('schieben').onclick=()=>{if(auswahl&&!auswahl.leitung)schiebeStart(auswahl)};$('setzja').onclick=setzFertig;$('setzdrehen').onclick=setzDrehen;$('setznein').onclick=()=>modus=null;$('bauzu').onclick=()=>bauplatz=null;
+$('drehen').onclick=()=>{if(!auswahl||auswahl.leitung)return;const f=netz.drehen(auswahl);if(f)melden(f);else sichern()};$('schieben').onclick=()=>{if(auswahl&&!auswahl.leitung)schiebeStart(auswahl)};$('setzja').onclick=()=>modus?.art==='graben'?grabFertig():setzFertig();$('setzdrehen').onclick=setzDrehen;$('setznein').onclick=()=>modus=null;$('bauzu').onclick=()=>bauplatz=null;
 // Zurueckstufen kostet und braucht deshalb auch einen zweiten Druck.
 $('rueck').onclick=()=>{
   const d=auswahl;if(!d)return;const f=netz.rueckFehler(d);if(f)return melden(f);
@@ -2430,7 +2557,7 @@ const speicherplatz=(i,r=konto.runde)=>(i?'blobnetz-k'+i:'blobnetz')+(r?'-r'+r:'
 function kontoLesen(){
   konto=leeresKonto();let k=null;try{k=JSON.parse(localStorage.getItem('blobnetz-konto'));if(!k&&localStorage.getItem('blobnetz')){konto.aktiv=0;konto.runden[0].karten[0].stufe=1}}catch{}if(!k)return;
   (k.runden||[k]).forEach((o,r)=>{for(const f of ['karten','level'])o[f]?.forEach((x,i)=>konto.runden[r]?.[f][i]&&Object.assign(konto.runden[r][f][i],x))});konto.runde=SCHWER[k.runde]?k.runde:0;
-  konto.aktiv=landVon(k.aktiv)?k.aktiv:L_AB;
+  Object.assign(konto.welt,k.welt);konto.aktiv=landVon(k.aktiv)?k.aktiv:L_AB;if(konto.aktiv===W_NR)konto.runde=0;
 }
 const lesenKarte=(i,r)=>{try{return Netz.laden(JSON.parse(localStorage.getItem(speicherplatz(i,r))))}catch{return null}};
 // Einmal je Sekunde: Ziele, geschaffte Karte
@@ -2446,7 +2573,7 @@ function kontoPruefen(d){
   if(netz.kern.stufe>=MAX&&!k.fertig){
     k.fertig=true;k.zeit=netz.zeit;geraeusch('ziel');const n=KARTEN[konto.aktiv+1];
     melden(L(`${landVon(konto.aktiv).name[0]} is done!`,`${landVon(konto.aktiv).name[1]} ist geschafft!`)+(n?' '+L(`New map: ${n.name[0]}`,`Neue Karte: ${n.name[1]}`):''),'var(--gold)',9000);
-    sichern();fensterKarten();
+    sichern();if(!netz.welt)fensterKarten();
   }
 }
 // ---- Karten ----
@@ -2455,7 +2582,7 @@ const bauteil=(was,t,klasse)=>{const e=document.createElement(was);if(t)e.textCo
 // Eine Karte von vorn beginnen. Die Schwierigkeit kommt aus der Runde.
 function neueKarte(karte,r=konto.runde){
   verlassen();startKam=null;$('abfrage').hidden=true;
-  const n=karte>=L_AB?new Netz(1,r,false,karte):new Netz(Math.random()*1e6|0,r,false,karte);
+  if(karte===W_NR)r=0;const n=karte>=L_AB&&karte!==W_NR?new Netz(1,r,false,karte):new Netz(Math.random()*1e6|0,r,false,karte);
   konto.aktiv=karte;konto.runde=r;beginnen(n);ansicht();sichern();
 }
 // Vor jedem Wechsel: laufende Partie sichern oder das Titelbild wegraeumen
@@ -2465,8 +2592,9 @@ function verlassen(){
 }
 // Angefangen geht eine Karte weiter, geschafft faengt sie von vorn an, wenn man nicht gerade darauf ist
 function karteSpielen(i,r=konto.runde){
+  if(i===W_NR)r=0;
   if(i===konto.aktiv&&r===konto.runde&&!titel){$('abfrage').hidden=true;return}
-  const n=i>=L_AB&&eintrag(konto,i,r).fertig&&!(i===konto.aktiv&&r===konto.runde)?null:lesenKarte(i,r);if(!n)return neueKarte(i,r);
+  const n=i>=L_AB&&i!==W_NR&&eintrag(konto,i,r).fertig&&!(i===konto.aktiv&&r===konto.runde)?null:lesenKarte(i,r);if(!n)return neueKarte(i,r);
   verlassen();konto.aktiv=i;konto.runde=r;beginnen(n);ansicht();sichern();$('abfrage').hidden=true;
 }
 function fensterFertig(i){
@@ -2485,15 +2613,15 @@ function wahlZeigen(){
     SCHWER.forEach((o,r)=>{const b=bauteil('button',L(...o.name));b.disabled=!rundeFrei(konto,r);b.setAttribute('aria-pressed',r===rr);b.onclick=()=>{wahlRunde=r;wahlKarte=-1;wahlZeigen()};runden.append(b)});z.push(runden);
     const zu=SCHWER.findIndex((o,r)=>!rundeFrei(konto,r));
     if(zu>0){const o=konto.runden[zu-1];z.push(bauteil('p',L(`Finish all ${KARTEN.length} maps on ${SCHWER[zu-1].name[0]} to unlock ${SCHWER[zu].name[0]}. Done: ${o.karten.filter(x=>x.fertig).length}`,`Schaffe alle ${KARTEN.length} Karten auf ${SCHWER[zu-1].name[1]}, um ${SCHWER[zu].name[1]} freizuschalten. Geschafft: ${o.karten.filter(x=>x.fertig).length}`)))}
-    const liste=[...(rr?[]:LEVEL.map((o,i)=>[o,L_AB+i])),...KARTEN.map((o,i)=>[o,i])];
+    const liste=[...(rr?[]:LEVEL.map((o,i)=>[o,L_AB+i])),[WELT,W_NR],...KARTEN.map((o,i)=>[o,i])];
     liste.forEach(([o,i],q)=>{
-      if(i===L_AB||!i)z.push(bauteil('h3',i?L('New here?','Neu hier?'):L('Reach core level 10 on each','Auf jeder zählt Kern-Stufe 10')));
-      const s=eintrag(konto,i,rr),frei=i>=L_AB||karteFrei(konto,i,rr),k=bauteil('button'),da=i===konto.aktiv&&rr===konto.runde&&!titel;k.disabled=!frei;if(da)k.className='da';
+      if(i===L_AB||i===W_NR||!i)z.push(bauteil('h3',i===W_NR?L('Extra map, one large world','Zusatzkarte, eine große Welt'):i?L('New here?','Neu hier?'):L('Reach core level 10 on each','Auf jeder zählt Kern-Stufe 10')));
+      const s=eintrag(konto,i,rr),frei=i>=L_AB||karteFrei(konto,i,rr),k=bauteil('button'),da=i===konto.aktiv&&(i===W_NR||rr===konto.runde)&&!titel;k.disabled=!frei;if(da)k.className='da';
       const min=Math.max(1,Math.round(s.zeit/60)),stand=!frei?L(`Finish “${liste[q-1][0].name[0]}” first`,`Schaffe erst „${liste[q-1][0].name[1]}“`):[da?L('You are here','Hier bist du'):'',s.fertig?'✓ '+L(`done in ${min} min`,`geschafft in ${min} min`):s.stufe?L(`core level ${s.stufe}`,`Kern-Stufe ${s.stufe}`):L('new','neu')].filter(Boolean).join(', ');
       k.append(bauteil('b',(frei?'':'🔒 ')+kartenName(i)));if(!frei)k.classList.add('zu');else k.append(bauteil('small',L(...o.info)));if(o.hat&&frei){const r=bauteil('small','','rohe');for(const x of o.hat)r.append(bildchen(x));k.append(r)}k.append(bauteil('span',stand,'stand'));
       k.onclick=()=>{if(!s.stufe&&!da)return karteSpielen(i,rr);wahlKarte=wahlKarte===i?-1:i;wahlZeigen()};z.push(k);
       if(wahlKarte===i){
-        const r=bauteil('div','','reihe'),w=bauteil('button',i>=L_AB&&s.fertig&&!da?L('Play again','Noch einmal spielen'):da?L('Keep playing','Weiterspielen'):L('Play','Spielen')),sicher=neuFuer===i&&neuBis>performance.now(),n=bauteil('button',sicher?L('Sure?','Sicher?'):L('Start over','Neu anfangen'));r.style.padding='0';r.style.background='none';
+        const r=bauteil('div','','reihe'),w=bauteil('button',i>=L_AB&&i!==W_NR&&s.fertig&&!da?L('Play again','Noch einmal spielen'):da?L('Keep playing','Weiterspielen'):L('Play','Spielen')),sicher=neuFuer===i&&neuBis>performance.now(),n=bauteil('button',sicher?L('Sure?','Sicher?'):L('Start over','Neu anfangen'));r.style.padding='0';r.style.background='none';
         w.onclick=()=>karteSpielen(i,rr);n.onclick=()=>{if(neuFuer===i&&neuBis>performance.now())return neueKarte(i,rr);neuFuer=i;neuBis=performance.now()+4000;wahlZeigen()};r.append(w,n);z.push(r)}
     });
   $('wahl').replaceChildren(...z);
@@ -2587,14 +2715,14 @@ function fensterDaten(){
 }
 // ---- Rueckgaengig: Vor jeder Aenderung wird der Stand gemerkt, 10 Sekunden lang kann man zurueck.
 // Auch Forschung, Warteschlangen und Richtungen zaehlen, damit nie mehr als der letzte Schritt verloren geht. ----
-const UNDO=['abzweigen','anbauen','anbauWeg','bauen','einsetzen','umbauen','abreissen','verschieben','drehen','zurueckstufen','ausbauen','spezialisieren','bauKette','planen','einreihen','upEinreihen','upKaufen','abbrechen','forschungAbbrechen','richtung','aendern'];
+const UNDO=['abzweigen','anbauen','anbauWeg','bauen','einsetzen','umbauen','abreissen','verschieben','drehen','zurueckstufen','ausbauen','spezialisieren','bauKette','grabe','grabWeg','planen','einreihen','upEinreihen','upKaufen','abbrechen','forschungAbbrechen','richtung','aendern'];
 function merkenAn(n){
   let tief=0;rueckgaengig=null;
   n.folgen=()=>{tief++;try{Netz.prototype.folgen.call(n)}finally{tief--}};   // Was die Warteschlange selbst startet, ist kein eigener Schritt
   for(const f of UNDO)n[f]=(...a)=>{
     if(tief)return Netz.prototype[f].apply(n,a);
     const s=JSON.stringify(n.stand());tief++;let r;try{r=Netz.prototype[f].apply(n,a)}finally{tief--}
-    if(r===undefined||r===''||r===true||r&&typeof r==='object'){rueckgaengig={s,bis:performance.now()+10000};geraeusch(f==='abreissen'||f==='anbauWeg'||f==='zurueckstufen'?'ab':['abzweigen','anbauen','bauen','einsetzen','umbauen','bauKette'].includes(f)?'bau':'teil')}return r;
+    if(r===undefined||r===''||r===true||r&&typeof r==='object'){rueckgaengig={s,bis:performance.now()+10000};geraeusch(f==='abreissen'||f==='anbauWeg'||f==='zurueckstufen'?'ab':['abzweigen','anbauen','bauen','einsetzen','umbauen','bauKette','grabe'].includes(f)?'bau':'teil')}return r;
   };
 }
 $('undo').onclick=()=>{
@@ -2613,6 +2741,8 @@ function schrittBild(malen){
 const SCHRITTE=[
   [(g,l,b)=>{l(28,44,70,26,HELL,true);b(24,46,14,'#ffd65c');g.globalAlpha=.25;g.fillStyle=FARBEN[0];kreis(g,74,24,13);g.globalAlpha=1;for(const [x,y] of [[70,20],[78,21],[74,29]])zeichen(g,0,x,y,3,FARBEN[0])},
     ['Drag to build','Ziehen zum Bauen'],['Drag from the yellow core to a deposit. A collector and a line appear, and resources flow to the core. Tap a blob to upgrade it.','Zieh vom gelben Kern auf ein Vorkommen. Dort entstehen Sammler und Leitung, und Rohstoffe fließen zum Kern. Tippe einen Blob an, um ihn auszubauen.']],
+  [(g,l,b)=>{for(const [x,y] of [[40,12],[62,12],[84,12],[84,34],[84,56],[62,56]]){g.fillStyle=GESTEIN[0].f[0];g.beginPath();g.roundRect(x-10,y-10,20,20,4);g.fill();g.fillStyle=GESTEIN[0].f[1];g.beginPath();g.moveTo(x-7,y-6);g.lineTo(x+3,y-7);g.lineTo(x,y);g.fill()}for(const [x,y] of [[82,30],[87,36],[81,38]])zeichen(g,1,x,y,2.4,FARBEN[1]);b(20,38,13,'#ffd65c');g.save();g.translate(62,35);hacke(g,1.3);g.restore()},
+    ['Dig your way out','Grab dich frei'],['On the extra map, everything around the core is rock. Tap a rock or swipe across several, then confirm. Coloured specks show what lies behind. Further out the rock gets harder: develop “Digging” in a development center. Lines and buildings need free cells.','Auf der Zusatzkarte ist um den Kern herum alles Fels. Tippe einen Felsen an oder streich über mehrere und bestätige dann. Farbige Splitter verraten, was dahinter liegt. Weiter draußen wird das Gestein härter: Entwickle „Graben“ in einem Entwicklungszentrum. Leitungen und Gebäude brauchen freie Felder.']],
   [(g,l,b)=>{l(12,50,36,36);l(36,36,62,36);l(62,36,84,18);l(62,36,84,54);b(12,50,9,'#ffd65c');b(36,36,8,'#a9b8c6');b(62,36,11,BAU[WEICHE].farbe,WEICHE);b(84,18,8,FARBEN[0],0,0);b(84,54,8,FARBEN[1],0,1)},
     ['Branch with switches','Mit Weichen verzweigen'],['The core has 4 connections, a collector only 1. Drag on from a collector to the next deposit, or drop a line onto another line, and a switch appears there. Drag further than a line reaches and the nodes in between build themselves. Lines must not cross, and rocks block the way.','Der Kern hat 4 Anschlüsse, ein Sammler nur einen. Zieh von einem Sammler weiter zum nächsten Vorkommen oder lass eine Leitung auf einer anderen los, dann entsteht dort eine Weiche. Zieh weiter, als eine Leitung reicht, dann entstehen die Knoten dazwischen von selbst. Leitungen dürfen sich nicht kreuzen, und Felsen versperren den Weg.']],
   [(g,l,b)=>{b(48,36,19,BAU[LABOR].farbe,LABOR);g.strokeStyle=BAU[LABOR].farbe;g.lineWidth=3;g.beginPath();g.arc(48,36,25,-Math.PI/2,2.4);g.stroke()},
@@ -2694,9 +2824,10 @@ function ansicht(){kam.x=kam.y=0;kam.z=Math.min(1,W/(9.6*F),H/(12*F))}
 function beginnen(n){
   netz=n;merkenAn(n);nebelFuer='';auswahl=quelle=zug=bauplatz=modus=null;pause=false;
   netz.geliefert=b=>{puls=1;pulsBlob=b};
+  netz.freigelegt=(g,neu,hell)=>{geraeusch(neu?'ziel':'ab');if(neu)melden(neu>1?L(`${neu} deposits found`,`${neu} Vorkommen gefunden`):L('Deposit found','Vorkommen gefunden'),'var(--gold)',3000);else if(hell>14)melden(L('You broke into a cave','Du bist auf eine Höhle gestoßen'),'var(--gold)',3000)};
   netz.gewachsen=b=>{b.neu=uhr;geraeusch('wachs')};
   netz.gekippt=b=>{if(b.hoehle)geraeusch('hoehle');if(b.hoehle&&!netz.fuellbar(b))melden(L(`${NAMEN(b.roh)} deposit is empty and now a cavern. The core holds +${kurz(netz.volumen(b))}`,`${NAMEN(b.roh)}-Vorkommen ist leer und jetzt eine Kaverne. Der Kern fasst +${kurz(netz.volumen(b))}`),'var(--gold)',5000)};
-  netz.fertigEntwickelt=p=>{geraeusch('forsch');melden(p.i>=U0+U_KAUF?L(`Developed: ${BEREICHE(p.i)}. Choose for each blob from level 5`,`Entwickelt: ${BEREICHE(p.i)}. Wähle je Blob ab Stufe 5`):p.i>=U0?L(`Developed: ${BEREICHE(p.i)} ${p.stufe}. Tap a building to add it`,`Entwickelt: ${BEREICHE(p.i)} ${p.stufe}. Tippe ein Gebäude an und setz es an`):p.i===6?L(`Developed: factories have +${p.stufe-1} connections`,`Entwickelt: Fabriken haben +${p.stufe-1} Anschlüsse`):p.i===2||p.i===3?L(`All ${p.i===3?'lines':'switches'} are now stronger: level ${p.stufe}`,`Alle ${p.i===3?'Leitungen':'Weichen'} sind jetzt stärker: Stufe ${p.stufe}`):p.stufe===1?L(`You can now build: ${BEREICHE(p.i)}`,`Du kannst jetzt bauen: ${BEREICHE(p.i)}`):L(`Researched: ${BEREICHE(p.i)} level ${p.stufe}`,`Erforscht: ${BEREICHE(p.i)} Stufe ${p.stufe}`),BAU[ort_(p.i)].farbe,5000);sichern()};
+  netz.fertigEntwickelt=p=>{geraeusch('forsch');melden(p.i>=U0+U_KAUF?L(`Developed: ${BEREICHE(p.i)}. Choose for each blob from level 5`,`Entwickelt: ${BEREICHE(p.i)}. Wähle je Blob ab Stufe 5`):p.i>=U0?L(`Developed: ${BEREICHE(p.i)} ${p.stufe}. Tap a building to add it`,`Entwickelt: ${BEREICHE(p.i)} ${p.stufe}. Tippe ein Gebäude an und setz es an`):p.i===6?L(`Developed: factories have +${p.stufe-1} connections`,`Entwickelt: Fabriken haben +${p.stufe-1} Anschlüsse`):p.i===5?L(`Digging level ${p.stufe}: faster and cheaper`,`Graben Stufe ${p.stufe}: schneller und günstiger`)+(GESTEIN.some(g=>g.ab===p.stufe)?L(`, and now through ${GESTEIN.find(g=>g.ab===p.stufe).name[0].toLowerCase()}`,`, und jetzt auch durch ${GESTEIN.find(g=>g.ab===p.stufe).name[1]}`):'')+(BAGGER(p.stufe)>BAGGER(p.stufe-1)?L(`. ${BAGGER(p.stufe)} rocks at once`,`. ${BAGGER(p.stufe)} Felsen gleichzeitig`):''):p.i===2||p.i===3?L(`All ${p.i===3?'lines':'switches'} are now stronger: level ${p.stufe}`,`Alle ${p.i===3?'Leitungen':'Weichen'} sind jetzt stärker: Stufe ${p.stufe}`):p.stufe===1?L(`You can now build: ${BEREICHE(p.i)}`,`Du kannst jetzt bauen: ${BEREICHE(p.i)}`):L(`Researched: ${BEREICHE(p.i)} level ${p.stufe}`,`Erforscht: ${BEREICHE(p.i)} Stufe ${p.stufe}`),BAU[ort_(p.i)].farbe,5000);sichern()};
 }
 function groesse(){
   W=cv.clientWidth||innerWidth;H=cv.clientHeight||innerHeight;const d=Math.min(devicePixelRatio||1,2);

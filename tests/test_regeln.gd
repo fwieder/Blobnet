@@ -35,6 +35,7 @@ func _init() -> void:
 	_eine_stufe()
 	_laden_vollstaendig()
 	_plaene_halten()
+	_welt()
 	_speichern()
 	print("FEHLER: %d" % fehler)
 	quit(1 if fehler else 0)
@@ -501,7 +502,7 @@ func _karten_und_konto() -> void:
 	plan = netz.kette(netz.kern, 0, Vector2(12, 0))
 	pruefe(plan.get("punkte", []).size() == 2 and netz.bau_kette(netz.kern, 0, plan).feld == Vector2(12, 0) and netz.leitungen.size() == 2, "Kette aus Knoten %s" % [plan])
 	var konto: RefCounted = load("res://konto.gd").new()
-	pruefe(konto.liste().size() == 8 and konto.aktiv == 100, "Tutorial und 7 Karten, die erste zuerst")
+	pruefe(konto.liste().size() == 9 and konto.aktiv == 100, "Tutorial, die Welt und 7 Karten, die erste zuerst")
 	pruefe(konto.frei(100, 0) and konto.frei(0, 0) and not konto.frei(1, 0), "Einstieg freiwillig, grosse Karten der Reihe nach")
 	konto.eintrag(3, 0).stufe = 4
 	pruefe(konto.frei(3, 0) and not konto.frei(4, 0), "Angefangene Karte bleibt offen")
@@ -821,3 +822,30 @@ func _laden_vollstaendig() -> void:
 			if fehler != "" and turm.feld != Vector2(x, y):
 				fehler = karte.verschieben(turm, Vector2(x, y))
 	pruefe(fehler == "" and karte.sicht.size() == 1 and karte.sicht.has(turm.feld), "Turm nimmt seine Sicht mit")
+
+
+## Die Welt: Fels ringsum, graben, hartes Gestein, Zeiten, Laden
+func _welt() -> void:
+	var netz := Netz.new(3, 0, Daten.W_NR)
+	pruefe(netz.welt() and netz.gestein.size() == netz.felsen.size() and netz.felsen.size() > 4000, "Die Welt ist Fels")
+	pruefe(not netz.sichtbar(Vector2(12, 0)) and netz.vorkommen.keys().filter(netz.sichtbar).size() == 2, "Am Anfang sieht man nur zwei Vorkommen")
+	var rand: Array = netz.gestein.keys().filter(netz.sichtbar)
+	pruefe(netz.grabe([rand[0]]) and not netz.grabe([rand[0]]) and not netz.grabe([Vector2(20, 20)]), "Nur sichtbare Felsen, jeder einmal")
+	netz.schritt(6.0)
+	pruefe(netz.felsen.has(rand[0]), "Die Welt braucht doppelt so lange")
+	netz.schritt(7.0)
+	pruefe(not netz.felsen.has(rand[0]) and netz.sichtbar(rand[0]), "Der Fels ist weg")
+	netz.grabe([rand[1], rand[2]])
+	netz.schritt(1.0)
+	var neu := Netz.aus_text(netz.als_text())
+	pruefe(neu != null and neu.als_text() == netz.als_text() and neu.felsen.size() == netz.felsen.size() and neu.hell.size() == netz.hell.size(), "Welt geladen")
+	var moos := netz.vorrat[0]
+	pruefe(netz.grab_weg(rand[1]) and netz.vorrat[0] > moos and netz.grab_weg(rand[2]), "Abbrechen gibt den Preis zurück")
+	netz.gestein[rand[1]] = 2
+	pruefe(netz.grab_fehler(rand[1]).length() > 1 and netz.grab_fehler(Vector2(20, 20)) == "-", "Granit ist zu hart")
+	netz.tech[Daten.GRABEN] = 4
+	pruefe(netz.grab_fehler(rand[1]) == "", "Mit Graben Stufe 4 geht Granit")
+	pruefe(netz.angebot(Daten.GRABEN, netz.kern).stufe == 5 and Netz.new(3, 0, 0).angebot(Daten.GRABEN, netz.kern).is_empty(), "Graben gibt es nur in der Welt")
+	var konto := preload("res://konto.gd").new()
+	konto.runden[0][Daten.W_NR].fertig = true
+	pruefe(konto.geschafft(0) == 0 and konto.eintrag(Daten.W_NR, 2).fertig and konto.frei(Daten.W_NR, 0), "Die Welt zählt nicht zu den Runden")
