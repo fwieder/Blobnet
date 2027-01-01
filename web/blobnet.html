@@ -5,7 +5,7 @@
 <style>
 :root{color-scheme:dark;--bg:#0e131a;--karte:#17212b;--knopf:#263744;--an:#47697d;--ink:#e8f0f5;--matt:#a3b4bf;--rot:#ff7482;--gold:#ffd65c}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;touch-action:manipulation}@media(pointer:coarse){button *,.kernziel .kopf{pointer-events:none!important}.kernziel>div:first-child{pointer-events:auto}#mehr{min-height:44px!important}}.zieht .unten>:not(#meldung){visibility:hidden}
 body{background:var(--bg);color:var(--ink);font:600 16px/1.35 Nunito,ui-rounded,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 canvas#feld{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -2004,23 +2004,33 @@ function leitungAn(p){
   return best;
 }
 function zoomen(f,p){const v=welt(p);kam.z=Math.max(.13,Math.min(2,kam.z*f));const n=welt(p);kam.x+=v.x-n.x;kam.y+=v.y-n.y;grenze()}
-const finger=new Map();let weg=0,tippen=false;
+const finger=new Map();let weg=0,tippen=false,anfang=null,haltUhr=0,schwung=null;
+const fingerWeg=()=>{clearTimeout(haltUhr);finger.clear();quelle=zug=null;tippen=false;if(modus)modus.haelt=modus.zug=null};
+addEventListener('blur',fingerWeg);document.addEventListener('visibilitychange',()=>{if(document.hidden)fingerWeg()});
+// Ein Fels unter dem Finger geht vor, wenn der Blob daneben auf einem anderen Feld steht
+const felsVor=p=>{const z=felsAn(p);return z&&!netz.feldBlob(...z)?z:null};
+// Beim Ziehen am Rand wandert die Karte mit. Unten zaehlt der Platz ueber dem Fenster.
+function randWandern(d){
+  const q=quelle&&zug||modus?.haelt&&modus.haelt.q;if(!q)return;
+  const r=36,v=260*d/kam.z,u=modus&&!$('setzen').hidden?$('setzen').getBoundingClientRect().top:H,x=(q.x>W-r)-(q.x<r),y=(q.y>u-r)-(q.y<r+70);
+  if(!x&&!y)return;kam.x+=x*v;kam.y+=y*v;grenze();if(modus?.haelt)griffZiehen(q);
+}
 cv.addEventListener('pointerdown',e=>{
   if(titel)return;
   if(e.pointerType==='mouse'&&e.button!==0)return;
   try{cv.setPointerCapture(e.pointerId)}catch{}
-  const p={x:e.clientX,y:e.clientY};finger.set(e.pointerId,p);
+  const p={x:e.clientX,y:e.clientY};if(e.isPrimary&&finger.size)fingerWeg();finger.set(e.pointerId,p);schwung=null;clearTimeout(haltUhr);
   bauplatz=null;
-  if(finger.size===1){weg=0;tippen=true;quelle=modus?null:treffer(p);quelleI=quelle?zelleAn(quelle,p):0;zug=null;if(modus)modus.haelt=griffAn(p)}
-  else{quelle=zug=null;tippen=false;if(modus){modus.haelt=modus.zug=modus.ziel=null}}   // Zweiter Finger: zoomen statt bauen
+  if(finger.size===1){weg=0;anfang={...p};tippen=true;quelle=modus?null:treffer(p);quelleI=quelle?zelleAn(quelle,p):0;zug=null;if(modus)modus.haelt=griffAn(p);else if(e.pointerType==='touch'&&felsVor(p))haltUhr=setTimeout(()=>{const z=felsVor(p);if(finger.size!==1||weg>10||modus||!z||netz.gegraben_(...z))return;quelle=zug=null;tippen=false;grabStart(z);if(modus){modus.haelt={an:true,p:{...p}};navigator.vibrate?.(12);geraeusch('teil')}},330)}
+  else{quelle=zug=null;tippen=false;if(modus){if(modus.haelt?.vorher)modus.zellen=modus.haelt.vorher;modus.haelt=modus.zug=modus.ziel=null}}   // Zweiter Finger: zoomen statt bauen
 });
 cv.addEventListener('pointermove',e=>{
   const p=finger.get(e.pointerId);if(!p)return;
   const n={x:e.clientX,y:e.clientY};
   if(finger.size===1){
-    weg+=Math.hypot(n.x-p.x,n.y-p.y);
-    if(modus?.haelt){if(weg>6)griffZiehen(n)}else if(quelle){if(weg>10)zug=n}else if(weg>6){kam.x-=(n.x-p.x)/kam.z;kam.y-=(n.y-p.y)/kam.z;grenze()}
-  }else if(finger.size===2){
+    weg=Math.max(weg,Math.hypot(n.x-anfang.x,n.y-anfang.y));if(modus?.haelt)modus.haelt.q=n;
+    if(modus?.haelt){if(weg>6)griffZiehen(n)}else if(quelle){if(weg>10)zug=n}else if(weg>8){kam.x-=(n.x-p.x)/kam.z;kam.y-=(n.y-p.y)/kam.z;grenze();const t=performance.now(),dt=Math.max(8,t-(schwung?.t||t-16)),a=Math.min(1,dt/60);schwung={t,x:(schwung?.x||0)*(1-a)+(n.x-p.x)/dt*a,y:(schwung?.y||0)*(1-a)+(n.y-p.y)/dt*a}}
+  }else if(finger.size===2){schwung=null;
     const o=[...finger.entries()].find(([id])=>id!==e.pointerId)[1];
     const vor=Math.hypot(p.x-o.x,p.y-o.y),nach=Math.hypot(n.x-o.x,n.y-o.y);
     kam.x-=(n.x-p.x)/2/kam.z;kam.y-=(n.y-p.y)/2/kam.z;
@@ -2030,7 +2040,7 @@ cv.addEventListener('pointermove',e=>{
 });
 // Schiebt die Karte hoch, falls ein Fenster den gewaehlten Blob oder Bauplatz verdeckt
 function freistellen(){
-  const sz=modus?.art==='setzen',el=sz?$('setzen'):bauplatz?$('bauen'):$('fenster'),o=sz?{x:modus.x,y:modus.y+1}:bauplatz?bauplatz.blob||bauplatz:auswahl;
+  const sz=!!modus,el=sz?$('setzen'):bauplatz?$('bauen'):$('fenster'),o=sz?{x:modus.x,y:modus.y+1}:bauplatz?bauplatz.blob||bauplatz:auswahl;
   if(!o||o.leitung||el.hidden)return;
   const k=el.getBoundingClientRect(),x=(o.x*F-kam.x)*kam.z+W/2,y=(o.y*F-kam.y)*kam.z+H/2,platz=((o.art===undefined?20:aussen(o))+32)*kam.z;
   if(x>k.left-platz&&x<k.right+platz&&y>k.top-platz){kam.y+=(y-k.top+platz)/kam.z;grenze()}
@@ -2096,12 +2106,12 @@ function grabMerken(z,an){
 }
 function grabStart(z){
   if(netz.gegraben_(...z)){netz.grabWeg(...z);melden(L('No longer being dug','Wird nicht mehr gegraben'),'var(--gold)',1800);return sichern()}
-  modus={art:'graben',zellen:new Map(),felder:[],x:z[0],y:z[1]};auswahl=bauplatz=null;grabMerken(z,true);if(!modus.zellen.size)modus=null;
+  modus={art:'graben',zellen:new Map(),felder:[],x:z[0],y:z[1]};auswahl=bauplatz=null;grabMerken(z,true);if(!modus.zellen.size)modus=null;else spaeterFrei();
 }
 function grabZeigen(){
   const z=[...modus.zellen.values()].map(([x,y])=>netz.felsen.get(key(x,y))).filter(Boolean),preis=z.reduce((a,f)=>plus(a,netz.grabPreis(f)),sechs()),t=z.reduce((a,f)=>a+netz.grabDauer(f),0)/(1+(netz.waerme||0))/Math.min(BAGGER(netz.tech[5]),Math.max(1,z.length)),arten=[...new Set(z.map(f=>f.h))].sort();
   text($('setztitel'),z.length===1?L('Dig out 1 rock','1 Felsen ausgraben'):L(`Dig out ${z.length} rocks`,`${z.length} Felsen ausgraben`));$('setzdrehen').hidden=true;$('setzja').disabled=!z.length;$('grabinfo').hidden=false;
-  text($('grabinfo'),z.length?`${arten.map(h=>L(...GESTEIN[h].name)).join(', ')}. ${L('Takes about','Dauert etwa')} ${dauer(t)}${z.length>1?L('. Paid rock by rock.','. Bezahlt wird Fels für Fels.'):'.'}`:L('Tap rocks or swipe across them.','Tippe Felsen an oder streich darüber.'));
+  text($('grabinfo'),z.length?`${arten.map(h=>L(...GESTEIN[h].name)).join(', ')}. ${L('Takes about','Dauert etwa')} ${dauer(t)}${z.length>1?L('. Paid rock by rock.','. Bezahlt wird Fels für Fels.'):L('. Swipe to add more, two fingers move the map.','. Streich für mehr, zwei Finger verschieben die Karte.')}`:L('Tap rocks or swipe across them.','Tippe Felsen an oder streich darüber.'));
   const sig=JSON.stringify([sprache,preis,preis.map((k,i)=>netz.vorrat[i]>=k)]);if(sig===modus.sig)return;modus.sig=sig;$('setzja').replaceChildren(L('Dig','Graben'),...preisTeile(preis));
 }
 function grabFertig(){const z=[...modus.zellen.values()].sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));modus=null;if(netz.grabe(z))sichern()}
@@ -2111,7 +2121,7 @@ function setzenZeigen(){
   $('setzja').disabled=!geld||!!m.zug;const sig=JSON.stringify([sprache,m.anbau,!!m.wandelt,preis,preis.map((k,i)=>netz.vorrat[i]>=k)]);if(sig===m.sig)return;m.sig=sig;$('setzja').replaceChildren(m.schiebt?preis.some(k=>k)?L('Move','Verschieben'):L('Leave it here','Hier lassen'):m.wandelt?L('Convert','Umbauen'):L('Build','Bauen'),...preisTeile(preis));
 }
 function griffAn(p){
-  if(modus.art==='graben'){const z=felsAn(p);if(!z)return null;const an=!modus.zellen.has(key(...z));grabMerken(z,an);return{an,p:{...p}}}
+  if(modus.art==='graben'){const z=felsAn(p);if(!z)return null;const vorher=new Map(modus.zellen),an=!modus.zellen.has(key(...z));grabMerken(z,an);return{an,vorher,p:{...p}}}
   if(modus.art==='setzen'){   // Irgendein Feld anfassen, der Abstand zum Anker bleibt
     const w=welt(p),x=w.x/F,y=w.y/F;return setzFelder(modus,modus.x,modus.y).some(([a,b])=>Math.hypot(a-x,b-y)*F*kam.z<Math.max(34,F*.6*kam.z))?{dx:modus.x-x,dy:modus.y-y}:null;
   }
@@ -2133,8 +2143,9 @@ function schiebeStart(b){
 // Einsetzen: erst das Teil waehlen, dann an der Leitung entlang ziehen
 function einsetzStart(l){bauplatz={leitung:l,...netz.einsatzfeld(l,tippOrt)};auswahl=null;$('bauliste').scrollTop=0;spaeterFrei()}
 function los(e,abbruch){
-  const p=finger.get(e.pointerId);if(!p)return;finger.delete(e.pointerId);
-  if(finger.size)return;
+  const p=finger.get(e.pointerId);if(!p)return;finger.delete(e.pointerId);clearTimeout(haltUhr);
+  if(finger.size){anfang={...[...finger.values()][0]};weg=0;schwung=null;return}
+  if(schwung&&(abbruch||ruhig||performance.now()-schwung.t>70||Math.hypot(schwung.x,schwung.y)<.15))schwung=null;
   if(modus?.art==='graben')modus.haelt=null;
   else if(modus?.art==='setzen'){if(modus.zug)melden(L('No room there','Dort ist kein Platz'));modus.zug=modus.haelt=null}
   else if(!abbruch&&tippen){
@@ -2149,7 +2160,7 @@ function los(e,abbruch){
         else if(pr.ziel||netz.vork.has(key(f.x,f.y))){netz.bauen(quelle,f.x,f.y,KNOTEN,o);auswahl=null;sichern()}
         else{bauplatz={von:quelle,vi:quelleI,x:f.x,y:f.y};auswahl=null;$('bauliste').scrollTop=0;spaeterFrei()}
       }
-    }else if(weg<=10&&!quelle&&!leitungAn(p)&&felsAn(p))grabStart(felsAn(p));
+    }else if(weg<=10&&felsVor(p))grabStart(felsVor(p));
     else if(weg<=10){auswahl=tippZiel(p,quelle);teilWahl=auswahl&&!auswahl.leitung?teilAn(p,auswahl):-1;const w=welt(p);tippOrt={x:w.x/F,y:w.y/F};if(quelle)spaeterFrei()}
   }
   quelle=zug=null;tippen=false;
@@ -2228,7 +2239,7 @@ function hinweis(){
   const bl=[...netz.blobs.values()];
   if(bl.length===1)return L('Drag from the yellow core to a green moss deposit.','Zieh mit dem Finger vom gelben Kern auf ein grünes Moos-Vorkommen.');
   const grau=bl.filter(b=>b.weg===Infinity);if(grau.length)return an(grau,L('Grey blobs are not connected to the core. Drag a line to them.','Graue Blobs sind nicht mit dem Kern verbunden. Zieh eine Leitung zu ihnen.'));
-  if(netz.welt&&bl.length>=3&&!netz.graben.length&&!netz.grabPlan.length&&netz.freie().length<6)return L('Solid rock all around. Tap a rock or swipe across several to dig. Coloured specks show what lies behind.','Ringsum ist alles Fels. Tippe einen Felsen an oder streich über mehrere, um zu graben. Farbige Splitter verraten, was dahinter liegt.');
+  if(netz.welt&&bl.length>=3&&!netz.graben.length&&!netz.grabPlan.length&&netz.freie().length<6)return L('Solid rock all around. Tap a rock to dig, or hold it and swipe across several. Coloured specks show what lies behind.','Ringsum ist alles Fels. Tippe einen Felsen an, um zu graben, oder halte ihn und streich über mehrere. Farbige Splitter verraten, was dahinter liegt.');
   if(netz.welt&&netz.kern.stufe===1&&!bl.some(b=>b.roh===1))return L('You need crystal. Look for blue specks in the rock and dig towards them.','Du brauchst Kristall. Such blaue Splitter im Fels und grab dich dorthin.');
   if(netz.kern.stufe===1&&!bl.some(b=>b.roh===1))return bl.length<6?L('Collect more: drag from the core, or drag on from a collector to the next deposit. A switch then appears in its line.','Sammle mehr: Zieh vom Kern oder von einem Sammler weiter zum nächsten Vorkommen. In seiner Leitung entsteht dann eine Weiche.'):L('Drag further than a line reaches, and nodes appear in between. That gets you to the blue crystals.','Zieh weiter, als eine Leitung reicht, dann entstehen Knoten dazwischen. So erreichst du die blauen Kristalle.');
   const z=netz.zentren();
@@ -2398,7 +2409,7 @@ function zielZeigen(el){
   notiz.textContent=passt?'':L('The core is too small for this. Caverns give it room.','Dafür ist der Kern zu klein. Kavernen geben ihm Platz.');notiz.hidden=passt;
   // Der Knopf bleibt derselbe, sonst gingen Fingertipps beim Neuzeichnen verloren.
   if(!el.firstChild){
-    const i=document.createElement('div'),b=document.createElement('button');i.style.cssText='display:grid;gap:6px';b.onclick=()=>{if(netz.ausbauen(netz.kern))sichern()};el.append(i,b);
+    const i=document.createElement('div'),b=document.createElement('button');i.style.cssText='display:grid;gap:6px';b.onclick=()=>{if(netz.ausbauen(netz.kern))sichern()};i.onclick=e=>{if(e.target===i)i.querySelector('.kopf')?.click()};el.append(i,b);
   }
   const zu=zielZu&&!bau;kopf.setAttribute('role','button');kopf.tabIndex=0;kopf.setAttribute('aria-expanded',!zu);kopf.classList.toggle('zu',zu);if(zu){const da=k.reduce((a,x)=>a+(x?1:0),0),ok=k.filter((x,i)=>x&&netz.vorrat[i]>=x).length;u.textContent=L(`${ok} of ${da} ready`,`${ok} von ${da} bereit`)}
   kopf.onclick=()=>{zielZu=!zielZu;try{localStorage.setItem('blobnetz-ziel',zielZu?'1':'0')}catch{}zielSig.clear()};kopf.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();kopf.click()}};
@@ -2432,6 +2443,7 @@ function upsZeigen(d){
   $('ups').querySelector('.gewaehlt')?.scrollIntoView({block:'nearest'});
 }
 function anzeigen(){
+  document.body.classList.toggle('zieht',!!(quelle&&zug));
   const kennt=ROH.map((_,i)=>netz.kennt(i));$('vorrat').classList.toggle('sechs',kennt.lastIndexOf(true)>3);vorratFelder.forEach(([b],i)=>{b.parentElement.hidden=!kennt[i]});
   vorratFelder.forEach(([b,s],i)=>{text(b,kurz(netz.vorrat[i]));b.classList.toggle('voll',netz.vorrat[i]>=netz.kap()-.5);text(s,'+'+zahl(Math.round(netz.rate[i]*10)/10)+'/s')});
   $('pause').setAttribute('aria-pressed',pause);$('gitter').setAttribute('aria-pressed',gitter);
@@ -2742,7 +2754,7 @@ const SCHRITTE=[
   [(g,l,b)=>{l(28,44,70,26,HELL,true);b(24,46,14,'#ffd65c');g.globalAlpha=.25;g.fillStyle=FARBEN[0];kreis(g,74,24,13);g.globalAlpha=1;for(const [x,y] of [[70,20],[78,21],[74,29]])zeichen(g,0,x,y,3,FARBEN[0])},
     ['Drag to build','Ziehen zum Bauen'],['Drag from the yellow core to a deposit. A collector and a line appear, and resources flow to the core. Tap a blob to upgrade it.','Zieh vom gelben Kern auf ein Vorkommen. Dort entstehen Sammler und Leitung, und Rohstoffe fließen zum Kern. Tippe einen Blob an, um ihn auszubauen.']],
   [(g,l,b)=>{for(const [x,y] of [[40,12],[62,12],[84,12],[84,34],[84,56],[62,56]]){g.fillStyle=GESTEIN[0].f[0];g.beginPath();g.roundRect(x-10,y-10,20,20,4);g.fill();g.fillStyle=GESTEIN[0].f[1];g.beginPath();g.moveTo(x-7,y-6);g.lineTo(x+3,y-7);g.lineTo(x,y);g.fill()}for(const [x,y] of [[82,30],[87,36],[81,38]])zeichen(g,1,x,y,2.4,FARBEN[1]);b(20,38,13,'#ffd65c');g.save();g.translate(62,35);hacke(g,1.3);g.restore()},
-    ['Dig your way out','Grab dich frei'],['On the extra map, everything around the core is rock. Tap a rock or swipe across several, then confirm. Coloured specks show what lies behind. Further out the rock gets harder: develop “Digging” in a development center. Lines and buildings need free cells.','Auf der Zusatzkarte ist um den Kern herum alles Fels. Tippe einen Felsen an oder streich über mehrere und bestätige dann. Farbige Splitter verraten, was dahinter liegt. Weiter draußen wird das Gestein härter: Entwickle „Graben“ in einem Entwicklungszentrum. Leitungen und Gebäude brauchen freie Felder.']],
+    ['Dig your way out','Grab dich frei'],['On the extra map, everything around the core is rock. Tap a rock, or hold it and swipe across several, then confirm. Two fingers move the map. Coloured specks show what lies behind. Further out the rock gets harder: develop “Digging” in a development center. Lines and buildings need free cells.','Auf der Zusatzkarte ist um den Kern herum alles Fels. Tippe einen Felsen an oder halte ihn und streich über mehrere, dann bestätige. Mit zwei Fingern verschiebst du die Karte. Farbige Splitter verraten, was dahinter liegt. Weiter draußen wird das Gestein härter: Entwickle „Graben“ in einem Entwicklungszentrum. Leitungen und Gebäude brauchen freie Felder.']],
   [(g,l,b)=>{l(12,50,36,36);l(36,36,62,36);l(62,36,84,18);l(62,36,84,54);b(12,50,9,'#ffd65c');b(36,36,8,'#a9b8c6');b(62,36,11,BAU[WEICHE].farbe,WEICHE);b(84,18,8,FARBEN[0],0,0);b(84,54,8,FARBEN[1],0,1)},
     ['Branch with switches','Mit Weichen verzweigen'],['The core has 4 connections, a collector only 1. Drag on from a collector to the next deposit, or drop a line onto another line, and a switch appears there. Drag further than a line reaches and the nodes in between build themselves. Lines must not cross, and rocks block the way.','Der Kern hat 4 Anschlüsse, ein Sammler nur einen. Zieh von einem Sammler weiter zum nächsten Vorkommen oder lass eine Leitung auf einer anderen los, dann entsteht dort eine Weiche. Zieh weiter, als eine Leitung reicht, dann entstehen die Knoten dazwischen von selbst. Leitungen dürfen sich nicht kreuzen, und Felsen versperren den Weg.']],
   [(g,l,b)=>{b(48,36,19,BAU[LABOR].farbe,LABOR);g.strokeStyle=BAU[LABOR].farbe;g.lineWidth=3;g.beginPath();g.arc(48,36,25,-Math.PI/2,2.4);g.stroke()},
@@ -2843,10 +2855,8 @@ function bild(t){
   for(const b of netz.blobs.values())b.r=radius(b)+(zielRadius(b)-radius(b))*Math.min(1,d*6);
   puls=Math.max(0,puls-d*3);
   const ziel=gitter||zug||modus||bauplatz?1:0;gitterA+=Math.sign(ziel-gitterA)*Math.min(Math.abs(ziel-gitterA),d*5);
-  if(quelle&&zug){   // Am Rand wandert die Karte mit
-    const r=36,v=260*d/kam.z;
-    if(zug.x<r)kam.x-=v;if(zug.x>W-r)kam.x+=v;if(zug.y<r+70)kam.y-=v;if(zug.y>H-r)kam.y+=v;grenze();
-  }
+  randWandern(d);
+  if(schwung&&!finger.size){kam.x-=schwung.x*d*1000/kam.z;kam.y-=schwung.y*d*1000/kam.z;grenze();const f=Math.exp(-d*5);schwung.x*=f;schwung.y*=f;if(Math.hypot(schwung.x,schwung.y)<.02)schwung=null}
   if((sicherUhr+=d)>5){sicherUhr=0;sichern()}
   // Ein Fehler beim Malen darf nie die Menues mitnehmen: Speicher freigeben und beim naechsten Bild neu versuchen
   try{musikWeiter();if(c===LEER){stempelFrei();c=cv.getContext('2d')||LEER}malen()}catch(f){stempelFrei();if(!malFehler++)console.error(f)}

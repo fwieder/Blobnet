@@ -7,10 +7,11 @@ A calm network-building game in English and German. Test version, work in progre
 ### New in 0.3
 
 - **The world, a new extra map.** One large map of solid rock. At first you only see a small cavity around the core, and you dig your way out from there.
-- **Digging:** tap a rock or swipe across several, then confirm. Coloured specks show which deposit lies behind, and there are hidden caves. Watchtowers look through the rock.
+- **Digging:** tap a rock, or hold it and swipe across several, then confirm. Coloured specks show which deposit lies behind, and there are hidden caves. Watchtowers look through the rock.
 - Five kinds of rock get harder the further out you go. Develop “Digging” in a development center to get through them, faster, cheaper and several at once.
 - Everything takes twice as long there, and production is half as fast. It is meant for coming back to.
 - The seven maps, the tutorial and all saved games stay as they were.
+- **Better touch controls:** taps count even with a shaky finger, the map glides on and moves along at the edge while you drag, panels make room, and a swallowed touch no longer makes the map jump.
 
 ### New in 0.2.1
 
@@ -39,10 +40,11 @@ Ein ruhiges Aufbauspiel um Netzwerke, auf Englisch und Deutsch. Testversion, noc
 ### Neu in 0.3
 
 - **Die Welt, eine neue Zusatzkarte.** Eine große Karte ganz aus Fels. Am Anfang siehst du nur einen kleinen Hohlraum um den Kern, und von dort gräbst du dich frei.
-- **Graben:** Tippe einen Felsen an oder streich über mehrere, dann bestätigen. Farbige Splitter verraten, welches Vorkommen dahinter liegt, und es gibt versteckte Höhlen. Spähtürme blicken durch den Fels.
+- **Graben:** Tippe einen Felsen an oder halte ihn und streich über mehrere, dann bestätigen. Farbige Splitter verraten, welches Vorkommen dahinter liegt, und es gibt versteckte Höhlen. Spähtürme blicken durch den Fels.
 - Fünf Gesteine werden nach außen immer härter. Entwickle „Graben“ in einem Entwicklungszentrum, dann kommst du hindurch, schneller, günstiger und an mehreren Stellen zugleich.
 - Dort dauert alles doppelt so lange, und Produktionen laufen halb so schnell. Die Karte ist zum Wiederkommen gedacht.
 - Die sieben Karten, das Tutorial und alle Spielstände bleiben, wie sie waren.
+- **Bessere Bedienung am Handy:** Tippen zählt auch mit zittrigem Finger, die Karte gleitet nach und wandert beim Ziehen am Rand mit, Fenster machen Platz, und eine verschluckte Berührung lässt die Karte nicht mehr springen.
 
 ### Neu in 0.2.1
 

@@ -941,7 +941,7 @@ func _hinweis_text(netz: Netz) -> String:
 	if _ziele:
 		return Daten.t("Grey blobs are not connected to the core. Drag a line to them.", "Graue Blobs sind nicht mit dem Kern verbunden. Zieh eine Leitung zu ihnen.")
 	if netz.welt() and blobs.size() >= 3 and netz.graben.is_empty() and netz.grab_plan.is_empty() and netz.freie.size() < 6:
-		return Daten.t("Solid rock all around. Click a rock or swipe across several to dig. Coloured specks show what lies behind.", "Ringsum ist alles Fels. Klick einen Felsen an oder streich über mehrere, um zu graben. Farbige Splitter verraten, was dahinter liegt.")
+		return Daten.t("Solid rock all around. Click a rock to dig, then drag across more of them. Coloured specks show what lies behind.", "Ringsum ist alles Fels. Klick einen Felsen an, um zu graben, und zieh dann über weitere. Farbige Splitter verraten, was dahinter liegt.")
 	if netz.kern.stufe == 1 and not gibt.call(func(b: Netz.Blob) -> bool: return b.roh == Daten.KRISTALL):
 		if netz.welt():
 			return Daten.t("You need crystal. Look for blue specks in the rock and dig towards them.", "Du brauchst Kristall. Such blaue Splitter im Fels und grab dich dorthin.")
